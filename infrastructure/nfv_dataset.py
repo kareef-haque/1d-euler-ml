@@ -33,6 +33,19 @@ def sample_specs(n, rng):
     return pl, pr, xf
 
 
+def sample_strong(n, rng, gamma=1.4, m_bulk=30.0, m_jump=5.0):
+    '''rho log-uniform [0.01, 10], p log-uniform [1e2, 1e7] (ratio up to 1e5), bulk Mach up to m_bulk (of the
+    left sound speed), velocity jump up to m_jump x max sound speed (< 5 (aL + aR): no vacuum generated)'''
+    rho = 10 ** rng.uniform(-2, 1, (n, 2))
+    p = 10 ** rng.uniform(2, 7, (n, 2))
+    a = np.sqrt(gamma * p / rho)
+    ub = rng.uniform(-m_bulk, m_bulk, n) * a[:, 0]
+    du = rng.uniform(-m_jump, m_jump, n) * a.max(1)
+    pl = np.stack([rho[:, 0], ub - du / 2, p[:, 0]], 1)
+    pr = np.stack([rho[:, 1], ub + du / 2, p[:, 1]], 1)
+    return pl, pr, rng.uniform(*XF, n)
+
+
 def from_states(pl, pr, xf, nx, nt, dx, cfl=0.5, G=3, sub=10, gamma=1.4, dtype=np.float32, dt=None):
     pl, pr, xf = np.atleast_2d(pl), np.atleast_2d(pr), np.atleast_1d(xf)
     n = len(xf)
@@ -49,11 +62,14 @@ def from_states(pl, pr, xf, nx, nt, dx, cfl=0.5, G=3, sub=10, gamma=1.4, dtype=n
 
 
 def make_set(n, nx, nt, dx, split='train', seed=0, cfl=0.5, G=3, sub=10, gamma=1.4, dtype=np.float32,
-             dt_mode='per_sample'):
-    pl, pr, xf = sample_specs(n, np.random.default_rng([seed, SPLITS[split]]))
+             dt_mode='per_sample', strong=False):
+    if strong:
+        pl, pr, xf = sample_strong(n, np.random.default_rng([seed, SPLITS[split], 7]), gamma)
+    else:
+        pl, pr, xf = sample_specs(n, np.random.default_rng([seed, SPLITS[split]]))
     dt = cfl * dx / S_GLOBAL if dt_mode == 'global' else None
     d = from_states(pl, pr, xf, nx, nt, dx, cfl, G, sub, gamma, dtype, dt)
-    return dict(d, split=split, seed=seed, dt_mode=dt_mode)
+    return dict(d, split=split, seed=seed, dt_mode=dt_mode, strong=strong)
 
 
 def fname(split, nx, nt, dt_mode='per_sample', cfl=0.5):

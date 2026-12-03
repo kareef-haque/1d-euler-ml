@@ -1,0 +1,159 @@
+'''
+Large-time-step (LTS) Godunov with HLLC waves (LeVeque 1985), torch, differentiable.
+
+Interface m (between cells m and m+1) gives 3 waves from the HLLC fan:
+  W1 = QL* - QL at SL, W2 = QR* - QL* at S*, W3 = QR - QR* at SR, sum = QR - QL, sum_k S_k W_k = f(QR) - f(QL).
+A wave moves nu = S dt/dx cells. The part of each cell it sweeps changes by -W (nu > 0) or +W (nu < 0), in
+proportion to the swept fraction. Waves from different interfaces are superposed linearly (no interaction).
+At |nu| <= 1 this is exactly first-order HLLC (fluctuation form). Conservative for any nu.
+speeds: 'davis' (as schemes/flux/hllc.py) or 'einfeldt' (Roe averages).
+LTS is not positivity preserving at |nu| > 1 (a CFL-4 near-vacuum problem went negative in one step); samples
+that go negative are redone with substeps at |nu| <= 0.5 (classical, counted in STATS).
+'''
+import math
+import torch
+from torch import nn
+
+GAMMA = 1.4
+EPS = 1e-14
+
+
+def prim(Q, gamma=GAMMA):
+    rho = Q[:, 0]
+    u = Q[:, 1] / rho
+    return rho, u, (gamma - 1) * (Q[:, 2] - 0.5 * Q[:, 1] * u)
+
+
+def waves(QL, QR, gamma=GAMMA, speeds='davis'):
+    '''QL, QR (B, 3, n) -> W (B, 3 waves, 3 vars, n), S (B, 3, n)'''
+    rL, uL, pL = prim(QL, gamma)
+    rR, uR, pR = prim(QR, gamma)
+    aL = torch.sqrt(gamma * pL.clamp(min=EPS) / rL)
+    aR = torch.sqrt(gamma * pR.clamp(min=EPS) / rR)
+    if speeds == 'einfeldt':
+        sl, sr = rL.sqrt(), rR.sqrt()
+        ut = (sl * uL + sr * uR) / (sl + sr)
+        at = torch.sqrt((sl * aL**2 + sr * aR**2) / (sl + sr) + 0.5 * sl * sr / (sl + sr)**2 * (uR - uL)**2)
+        SL, SR = torch.minimum(uL - aL, ut - at), torch.maximum(uR + aR, ut + at)
+    else:
+        SL, SR = torch.minimum(uL - aL, uR - aR), torch.maximum(uL + aL, uR + aR)
+    Ss = (pR - pL + rL * uL * (SL - uL) - rR * uR * (SR - uR)) / (rL * (SL - uL) - rR * (SR - uR))
+
+    def star(Q, r, u, p, S):
+        d = S - Ss
+        d = torch.where(d >= 0, d.clamp(min=EPS), d.clamp(max=-EPS))
+        c = r * (S - u) / d
+        return c[:, None] * torch.stack([torch.ones_like(c), Ss, Q[:, 2] / r + (Ss - u) * (Ss + p / (r * (S - u)))], 1)
+
+    QLs, QRs = star(QL, rL, uL, pL, SL), star(QR, rR, uR, pR, SR)
+    return torch.stack([QLs - QL, QRs - QLs, QR - QRs], 1), torch.stack([SL, Ss, SR], 1)
+
+
+def deposit(W, nu):
+    '''W (B, 3, 3, n), nu (B, 3, n) in cells -> dQ (B, 3, n + 1) for the cells on both sides of the n interfaces'''
+    B, _, _, n = W.shape
+    a = nu.detach().abs()
+    # non-finite samples stay non-finite through W; waves past the window leave it either way
+    K = min(n + 1, max(1, math.ceil(torch.where(torch.isfinite(a), a, 0).max().item())))
+    dQ = W.new_zeros(B, 3, n + 1 + 2 * K)
+    pos, neg = nu.clamp(min=0), (-nu).clamp(min=0)
+    for o in range(K):
+        dQ[..., K + 1 + o:K + 1 + o + n] -= ((pos - o).clamp(0, 1)[:, :, None] * W).sum(1)
+        dQ[..., K - o:K - o + n] += ((neg - o).clamp(0, 1)[:, :, None] * W).sum(1)
+    return dQ[..., K:K + n + 1]
+
+
+def _amax(nu):
+    a = nu.detach().abs()
+    return torch.where(torch.isfinite(a), a, 0).max().item()
+
+
+def _ok(Q, R, gamma=GAMMA):
+    '''trust region around the classical step R: rho, p > 0, > EPS_LIM x R's, p / rho < T_MAX x R's
+    (tiny rho at moderate p gives huge sound speeds next step)'''
+    (r, _, p), (rr, _, pr) = prim(Q, gamma), prim(R, gamma)
+    return (r > 0) & (p > 0) & (r > EPS_LIM * rr) & (p > EPS_LIM * pr) & (p * rr < T_MAX * pr * r)
+
+
+EPS_LIM, T_MAX = 0.1, 10.0
+SUB_NU = 0.5
+STATS = dict(steps=0, sub=0)  # sample-steps, and those that needed the substep fallback
+
+
+def _inner(m, G):
+    '''mask (B, M) -> False on the G outer cells per side (they miss waves from outside the window)'''
+    if G:
+        m = m.clone()
+        m[:, :G], m[:, -G:] = False, False
+    return m
+
+
+def classical(Qp, r, gamma=GAMMA, speeds='davis', G=0):
+    '''LTS step; samples left with rho or p <= 0 in the interior are redone with substeps at |nu| <= SUB_NU
+    (first-order HLLC, positive with Einfeldt speeds). Returns new, W, S, nu, mask of redone samples'''
+    W, S = waves(Qp[..., :-1], Qp[..., 1:], gamma, speeds)
+    nu = S * r
+    new = Qp + deposit(W, nu)
+    with torch.no_grad():
+        rr, _, pp = prim(new, gamma)
+        sb = _inner(~((rr > 0) & (pp > 0)), G).any(-1)
+    STATS['steps'] += Qp.shape[0]
+    if sb.any():
+        i = sb.nonzero()[:, 0]
+        STATS['sub'] += len(i)
+        q, ri = Qp[i], r[i]
+        n = max(1, math.ceil(_amax(nu[i]) / SUB_NU))
+        for _ in range(n):
+            Wq, Sq = waves(q[..., :-1], q[..., 1:], gamma, speeds)
+            q = q + deposit(Wq, Sq * ri / n)
+        new = new.index_put((i,), q)
+    return new, W, S, nu, sb
+
+
+def step(Qp, r, gamma=GAMMA, speeds='davis', net=None, G=0):
+    '''Qp (B, 3, M) padded state, r (B, 1, 1) dt/dx -> (new Qp, max |nu|); outer cells are only valid as far
+    as waves from outside the window cannot reach; G outer cells per side are ignored by the checks.
+    net(Qp, W, S, nu) -> d (B, 3, n): wave speed x e^d, strength x e^-d (S W unchanged, so still conservative).
+    Fallback (trust region): interfaces that can reach a cell made invalid vs the classical step use d = 0;
+    samples that needed classical substeps use the classical result.'''
+    cls, W, S, nu, sb = classical(Qp, r, gamma, speeds, G)
+    if net is None:
+        return cls, _amax(nu)
+    d = net(Qp, W, S, nu)
+    keep = sb[:, None, None]
+
+    def apply(d):
+        return torch.where(keep, cls, Qp + deposit(W * torch.exp(-d)[:, :, None], nu * torch.exp(d)))
+
+    new = apply(d)
+    # reverting can lengthen a wave and break another cell, so repeat; then whole samples
+    for it in range(4):
+        with torch.no_grad():
+            bad = _inner(~_ok(new, cls, gamma), G)
+            if not bad.any():
+                break
+            if it < 3:
+                K = min(d.shape[-1] + 1, max(1, math.ceil(max(_amax(nu * torch.exp(d)), _amax(nu)))))
+                # interface m reaches cells m-K+1 .. m+K
+                hit = nn.functional.max_pool1d(nn.functional.pad(bad[:, None].double(), (K - 1, K)), 2 * K, 1)[:, 0, :-1] > 0
+            else:
+                hit = bad.any(-1, keepdim=True).expand(-1, d.shape[-1])
+        d = torch.where(hit[:, None], torch.zeros_like(d), d)
+        new = apply(d)
+    return new, _amax(nu * torch.exp(d))
+
+
+def rollout(Q, G, dt, dx, gamma=GAMMA, speeds='davis', sub=1, net=None):
+    '''same protocol as baseline.first_order: exact ghost cells from the slice at the start of each step,
+    held over sub substeps. Q (B, T, 3, N + 2G) -> (B, T, 3, N), max |nu| over the rollout'''
+    B, T, _, M = Q.shape
+    N = M - 2 * G
+    r = torch.as_tensor(dt, dtype=Q.dtype, device=Q.device).reshape(-1, 1, 1) / dx / sub
+    cur, out, mx = Q[:, 0, :, G:G + N], [Q[:, 0, :, G:G + N]], 0.0
+    for k in range(1, T):
+        for _ in range(sub):
+            pad = torch.cat([Q[:, k - 1, :, :G], cur, Q[:, k - 1, :, G + N:]], -1)
+            new, m = step(pad, r, gamma, speeds, net, G)
+            cur, mx = new[..., G:G + N], max(mx, m)
+        out.append(cur)
+    return torch.stack(out, 1), mx
