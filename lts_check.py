@@ -4,7 +4,7 @@ with substeps (CFL 0.5 each), on held-out random Riemann problems and a strong-s
 
 python lts_check.py [--cfls 0.5,1,2,4] [--n 100] [--nx 200] [--speeds davis,einfeldt] [--dt_mode per_sample]
                     [--model runs/wave_c4/model_final.pt]   (only at the CFL the model was trained for)
---model takes WaveAttn, ReconModel and train_wave --arch trans checkpoints, comma separated.
+--model takes WaveAttn, ReconModel and train_wave --arch trans / attn checkpoints, comma separated.
 '''
 import argparse
 import math
@@ -181,7 +181,7 @@ def main(argv=None):
     for i, path in enumerate(p for p in a.model.split(',') if p):
         m = pair_norm.load(path)
         if m is not None:
-            sp[f'trans{i}'] = m
+            sp[f'{"attn" if m.mode == "attn" else "trans"}{i}'] = m
         else:
             m, net, rec, speeds = rc.load(path)
             sp[f'model{i}'] = (speeds, net, rec)

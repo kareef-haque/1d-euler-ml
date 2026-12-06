@@ -1,5 +1,5 @@
 '''
-PairModel 'transport' (architecture unchanged) on problems of any strength. Its dt is built in (dt/dx = r0), so each
+PairModel 'transport' or 'attn' (architectures unchanged) on problems of any strength. Its dt is built in (dt/dx = r0), so each
 problem is rescaled (Euler is scale invariant): density by its initial maximum, velocity by V = r0 dx / dt.
 At CFL C the fastest wave is then A_REF, so the network inputs are O(1).
 These checkpoints only make sense through rollout() below, not in train_nfv / sod_plateaus / plot_sod_ablation.
@@ -13,8 +13,8 @@ from euler1d.neural.pairwise import PairModel
 from infrastructure.nfv_dataset import S_GLOBAL
 
 
-def build(C):
-    return PairModel(math.ceil(C) + 1, mode='transport', cfl=C * S_GLOBAL / scaling.A_REF, dtype=torch.float64)
+def build(C, mode='transport'):
+    return PairModel(math.ceil(C) + 1, mode=mode, cfl=C * S_GLOBAL / scaling.A_REF, dtype=torch.float64)
 
 
 def load(path):

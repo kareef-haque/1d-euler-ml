@@ -1,6 +1,6 @@
 '''
 Train WaveAttn (wave-token attention, milestone 2; --arch wave) or ReconModel (learned sub-cell slopes,
-milestone 3; --arch recon [--waves 1]) or the CNN transport scheme (--arch trans, euler1d/neural/pair_norm.py)
+milestone 3; --arch recon [--waves 1]) or the CNN / attention transport scheme (--arch trans / attn, euler1d/neural/pair_norm.py)
 at CFL C, per-sample dt, on random Riemann problems:
 standard ranges + strong set (nfv_dataset.sample_strong), half each; or --train_on suite:
 randomized versions of the 8 strong-suite problems (sample_suite). Loss: MSE over the rollout of the conserved variables scaled per sample by (rho_max, rho_max smax, rho_max smax^2), so strong and standard problems weigh alike.
@@ -50,7 +50,7 @@ def sample_suite(n, rng, gamma=1.4):
 
 def get(a, split, n, nx, nt, kind):
     G = 3 * math.ceil(a.cfl)  # model speeds reach e^d_max x the classical ones
-    if a.arch == 'trans':
+    if a.arch in ('trans', 'attn'):
         G = max(G, 3 * (math.ceil(a.cfl) + 1))
     path = os.path.join(a.data_dir, f'{kind}_{split}_nx{nx}_nt{nt}_cfl{a.cfl:g}_g{G}'
                                     f'_s{a.data_seed}_n{n}.npz')
@@ -121,7 +121,7 @@ def main(argv=None):
     p.add_argument('--schedule', default=SCHEDULE)
     p.add_argument('--n_train', type=int, default=1024, help='per kind (standard, strong)')
     p.add_argument('--batch_size', type=int, default=32)
-    p.add_argument('--arch', default='wave', choices=['wave', 'recon', 'trans'])
+    p.add_argument('--arch', default='wave', choices=['wave', 'recon', 'trans', 'attn'])
     p.add_argument('--train_on', default='both', choices=['both', 'suite'])
     p.add_argument('--waves', type=int, default=0, help='recon: also wave attention on the half-cell waves')
     p.add_argument('--init_lim', default='minmod', choices=rc.NAMES, help='recon: limiter with 90%% weight at init')
@@ -144,8 +144,8 @@ def main(argv=None):
         torch.set_num_threads(a.threads)
     if a.arch == 'recon':
         model = rc.ReconModel(a.cfl, a.emb, rc.NAMES.index(a.init_lim), a.waves, a.speeds, dk=a.dk, d_max=a.d_max)
-    elif a.arch == 'trans':
-        model = pair_norm.build(a.cfl)
+    elif a.arch in ('trans', 'attn'):
+        model = pair_norm.build(a.cfl, 'attn' if a.arch == 'attn' else 'transport')
     else:
         model = WaveAttn(a.cfl, emb=a.emb, dk=a.dk, speeds=a.speeds, d_max=a.d_max)
     model = model.double().to(a.device)
