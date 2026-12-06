@@ -4,6 +4,7 @@ with substeps (CFL 0.5 each), on held-out random Riemann problems and a strong-s
 
 python lts_check.py [--cfls 0.5,1,2,4] [--n 100] [--nx 200] [--speeds davis,einfeldt] [--dt_mode per_sample]
                     [--model runs/wave_c4/model_final.pt]   (only at the CFL the model was trained for)
+--model takes WaveAttn, ReconModel and train_wave --arch trans checkpoints, comma separated.
 '''
 import argparse
 import math
@@ -12,10 +13,11 @@ import time
 import numpy as np
 import torch
 
-from euler1d.neural import waves as wv
+from euler1d.neural import pair_norm, waves as wv
 from euler1d.neural.baseline import first_order
 from euler1d.neural.evaluate import n_sub, summarize
-from euler1d.neural.wave_attn import WaveAttn
+from euler1d.neural import recon as rc
+from euler1d.neural.pairwise import PairModel
 from infrastructure.exact import ExactRiemannSolver
 from infrastructure.multi_ref import multi_set
 from infrastructure.nfv_dataset import make_set, from_states, save_set, load_set
@@ -32,13 +34,13 @@ STRONG = {'sod': ((1.0, 0.0, 1e5), (0.125, 0.0, 1e4)),
           'nearvac': ((1.0, -1500.0, 1e5), (1.0, 1500.0, 1e5))}
 
 
-def ghosts(C):
+def ghosts(C, sp={}):
     # wave speed estimates can exceed the exact smax; learned speeds reach e^0.5 x the classical ones
-    return max(2 * math.ceil(C) + 2, 3 * math.ceil(C))
+    return max(2 * math.ceil(C) + 2, 3 * math.ceil(C), *(s.g for s in sp.values() if isinstance(s, PairModel)))
 
 
-def test_set(C, n, nx, dt_mode, ddir):
-    G, nt = ghosts(C), round(200 / C)  # same physical time as 400 steps at CFL 0.5
+def test_set(C, n, nx, dt_mode, ddir, sp={}):
+    G, nt = ghosts(C, sp), round(200 / C)  # same physical time as 400 steps at CFL 0.5
     path = os.path.join(ddir, f'test_nx{nx}_nt{nt}_cfl{C:g}_{dt_mode}_g{G}_n{n}.npz')
     if os.path.exists(path):
         return load_set(path)
@@ -66,10 +68,13 @@ def multi_data(n, nx, ddir):
 
 
 def roll(Q, G, dt, sch):
-    '''sch = (speeds, net) -> prediction, max |nu|, fraction of sample-steps that needed classical substeps'''
+    '''sch = (speeds, net, recon) or a PairModel -> prediction, max |nu|, fraction of sample-steps that needed classical substeps'''
+    if isinstance(sch, PairModel):
+        with torch.no_grad():
+            return pair_norm.rollout(sch, Q, G, dt, DX), 0.0, 0.0
     wv.STATS.update(steps=0, sub=0)
     with torch.no_grad():
-        P, mx = wv.rollout(Q, G, dt, DX, speeds=sch[0], net=sch[1])
+        P, mx = wv.rollout(Q, G, dt, DX, speeds=sch[0], net=sch[1], recon=sch[2])
     return P, mx, wv.STATS['sub'] / max(1, wv.STATS['steps'])
 
 
@@ -97,8 +102,42 @@ def random_suite(C, d, speeds, title=None):
               + ('  (waves may leave the ghost region)' if mx > G - 1 else ''))
 
 
-def strong_suite(C, nx, speeds):
-    G = ghosts(C)
+def plot_strong(res, C, stem):
+    '''res[name] = (exact Q (3, nx), {scheme: Q (3, nx)}); writes <stem>_cfl<C>_rho.png and _p.png'''
+    import matplotlib
+    matplotlib.use('Agg')
+    import matplotlib.pyplot as plt
+    prim_np = lambda Q: (Q[0], 0.4 * (Q[2] - 0.5 * Q[1]**2 / Q[0]))
+    for j, lab in ((0, 'rho'), (1, 'p')):
+        fig, axs = plt.subplots(2, 4, figsize=(18, 7.5))
+        for ax, (name, (ex, sch)) in zip(axs.flat, res.items()):
+            x = (np.arange(ex.shape[-1]) + 0.5) * DX
+            e = prim_np(ex)[j]
+            ax.plot(x, e, 'k-', lw=2.2, alpha=0.35, label='exact')
+            for i, (k, Q) in enumerate(sch.items()):
+                hl = k.startswith('HLLC')
+                ax.plot(x, prim_np(Q)[j], '--' if hl else '-', lw=1, color='0.45' if hl else f'C{i}', label=k)
+            if e.max() > 50 * max(e.min(), 1e-300):
+                ax.set_yscale('log')
+            m, M = e.min(), e.max()  # a blown-up scheme must not hide the others
+            lo, hi = ax.get_ylim()
+            if ax.get_yscale() == 'log':
+                ax.set_ylim(max(lo, m / 30), min(hi, 30 * M))
+            else:
+                w = max(M - m, 0.1 * M)
+                ax.set_ylim(max(lo, m - w), min(hi, M + w))
+            ax.set_title(name, fontsize=10)
+            ax.tick_params(labelsize=8)
+        axs.flat[0].legend(fontsize=7)
+        fig.suptitle(f'Strong suite, CFL {C:g}, final time: {"density" if j == 0 else "pressure"}')
+        fig.tight_layout()
+        fig.savefig(f'{stem}_cfl{C:g}_{lab}.png', dpi=110)
+        plt.close(fig)
+
+
+def strong_suite(C, nx, speeds, plot=''):
+    G = ghosts(C, speeds)
+    res, err = {}, {}
     print(f'\nStrong suite, CFL {C:g}: relative L1 density error at the final time (neg = rho or p <= 0 at some step)')
     for name, (pl, pr) in STRONG.items():
         sm = ExactRiemannSolver(pl, pr, 0.5 * nx * DX, 1.4).smax()
@@ -113,9 +152,14 @@ def strong_suite(C, nx, speeds):
         out = []
         for k, P in rows.items():
             e = ((P[:, -1, 0] - ref).abs().sum() / ref.abs().sum()).item()
-            out.append(f'{k} ' + ('neg' if bad(P).any() else f'{e:.2e}' if math.isfinite(e) else 'inf')
+            err.setdefault(name, {})[k] = e if not bad(P).any() else float('inf')
+            out.append(f'{k} ' + (f'{e:.2e}' if math.isfinite(e) else 'inf') + (' neg' if bad(P).any() else '')
                        + (f' (sub {sub[k]:.2f})' if sub.get(k) else ''))
         print(f'  {name:8s} smax {sm:7.0f}  ' + '   '.join(out))
+        res[name] = (d['Q'][0, -1, :, G:G + nx], {k: P[0, -1].numpy() for k, P in rows.items()})
+    if plot:
+        plot_strong(res, C, plot)
+    return res, err
 
 
 def main(argv=None):
@@ -127,21 +171,30 @@ def main(argv=None):
     ap.add_argument('--dt_mode', default='per_sample', choices=['per_sample', 'global'])
     ap.add_argument('--data_dir', default='generated_lts')
     ap.add_argument('--skip', default='', help='random,strong,multi')
-    ap.add_argument('--model', default='', help='WaveAttn checkpoint(s), comma separated')
+    ap.add_argument('--limiters', default='', help='classical second-order LTS rows (einfeldt): minmod,mc,superbee')
+    ap.add_argument('--model', default='', help='WaveAttn / ReconModel checkpoint(s), comma separated')
+    ap.add_argument('--plot', default='', help='strong-suite plots: <plot>_cfl<C>_rho.png, _p.png')
     a = ap.parse_args(argv)
-    sp = {'LTS ' + s: (s, None) for s in a.speeds.split(',') if s}
+    sp = {'LTS ' + s: (s, None, None) for s in a.speeds.split(',') if s}
+    for k in (k for k in a.limiters.split(',') if k):
+        sp['LTS2 ' + k] = ('einfeldt', None, rc.fixed(rc.NAMES.index(k)))
     for i, path in enumerate(p for p in a.model.split(',') if p):
-        m = WaveAttn.load(path)[0].eval()
-        sp[f'WaveAttn{i}'] = (m.speeds, m)
-        print(f'WaveAttn{i}: {path}')
+        m = pair_norm.load(path)
+        if m is not None:
+            sp[f'trans{i}'] = m
+        else:
+            m, net, rec, speeds = rc.load(path)
+            sp[f'model{i}'] = (speeds, net, rec)
+        print(f'model{i} ({m.kind}): {path}')
     for C in (float(c) for c in a.cfls.split(',')):
         t0 = time.time()
         if 'random' not in a.skip:
-            random_suite(C, test_set(C, a.n, a.nx, a.dt_mode, a.data_dir), sp)
+            random_suite(C, test_set(C, a.n, a.nx, a.dt_mode, a.data_dir, sp), sp)
         if 'strong' not in a.skip:
-            strong_suite(C, a.nx, sp)
+            strong_suite(C, a.nx, sp, a.plot)
         if 'multi' not in a.skip:
-            random_suite(C, multi_data(a.n, a.nx, a.data_dir), sp, 'multi-discontinuity')
+            random_suite(C, multi_data(a.n, a.nx, a.data_dir),
+                         {k: s for k, s in sp.items() if not isinstance(s, PairModel)}, 'multi-discontinuity')
         print(f'  ({time.time() - t0:.0f} s)')
 
 

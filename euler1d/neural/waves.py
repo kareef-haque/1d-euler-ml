@@ -110,12 +110,33 @@ def classical(Qp, r, gamma=GAMMA, speeds='davis', G=0):
     return new, W, S, nu, sb
 
 
-def step(Qp, r, gamma=GAMMA, speeds='davis', net=None, G=0):
+SLOPE_LIM = 2.0
+
+
+def safe_slopes(Qp, sig, gamma=GAMMA):
+    '''zero the slope of cells whose half-cell states Q -/+ sig/2 leave rho, p > cell / SLOPE_LIM and
+    p / rho within SLOPE_LIM x the cell's (conserved-variable slopes can give hot, fast half-cells: max nu 14.5
+    instead of 5.4 with superbee at CFL 4 under the looser step trust region)'''
+    def ok(Q):
+        (r, _, p), (rr, _, pr) = prim(Q, gamma), prim(Qp, gamma)
+        return (r * SLOPE_LIM > rr) & (p * SLOPE_LIM > pr) & (p * rr < SLOPE_LIM * pr * r) & (p * rr * SLOPE_LIM > pr * r)
+    ok = ok(Qp - sig / 2) & ok(Qp + sig / 2)
+    return torch.where(ok[:, None], sig, torch.zeros_like(sig))
+
+
+def step(Qp, r, gamma=GAMMA, speeds='davis', net=None, G=0, recon=None):
     '''Qp (B, 3, M) padded state, r (B, 1, 1) dt/dx -> (new Qp, max |nu|); outer cells are only valid as far
     as waves from outside the window cannot reach; G outer cells per side are ignored by the checks.
     net(Qp, W, S, nu) -> d (B, 3, n): wave speed x e^d, strength x e^-d (S W unchanged, so still conservative).
     Fallback (trust region): interfaces that can reach a cell made invalid vs the classical step use d = 0;
-    samples that needed classical substeps use the classical result.'''
+    samples that needed classical substeps use the classical result.
+    recon(Qp) -> slopes sig (B, 3, M): the step runs on half-cells Q -/+ sig/2 (nu doubles) and is averaged back,
+    so it stays conservative; sig = 0 gives the plain step. net then acts on the half-cell waves.'''
+    if recon is not None:
+        sig = recon(Qp)
+        h = torch.stack([Qp - sig / 2, Qp + sig / 2], -1).flatten(-2)
+        new, mx = step(h, 2 * r, gamma, speeds, net, 2 * G)
+        return new.unflatten(-1, (-1, 2)).mean(-1), mx / 2
     cls, W, S, nu, sb = classical(Qp, r, gamma, speeds, G)
     if net is None:
         return cls, _amax(nu)
@@ -143,7 +164,7 @@ def step(Qp, r, gamma=GAMMA, speeds='davis', net=None, G=0):
     return new, _amax(nu * torch.exp(d))
 
 
-def rollout(Q, G, dt, dx, gamma=GAMMA, speeds='davis', sub=1, net=None):
+def rollout(Q, G, dt, dx, gamma=GAMMA, speeds='davis', sub=1, net=None, recon=None):
     '''same protocol as baseline.first_order: exact ghost cells from the slice at the start of each step,
     held over sub substeps. Q (B, T, 3, N + 2G) -> (B, T, 3, N), max |nu| over the rollout'''
     B, T, _, M = Q.shape
@@ -153,7 +174,7 @@ def rollout(Q, G, dt, dx, gamma=GAMMA, speeds='davis', sub=1, net=None):
     for k in range(1, T):
         for _ in range(sub):
             pad = torch.cat([Q[:, k - 1, :, :G], cur, Q[:, k - 1, :, G + N:]], -1)
-            new, m = step(pad, r, gamma, speeds, net, G)
+            new, m = step(pad, r, gamma, speeds, net, G, recon)
             cur, mx = new[..., G:G + N], max(mx, m)
         out.append(cur)
     return torch.stack(out, 1), mx
