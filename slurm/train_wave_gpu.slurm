@@ -3,6 +3,9 @@
 #     sbatch slurm/train_wave_gpu.slurm                                       # wave attention, einfeldt, CFL 4, seeds 0 1 2
 #     sbatch --export=ALL,ARCH=recon slurm/train_wave_gpu.slurm               # learned sub-cell slopes (euler1d/neural/recon.py)
 #     sbatch --export=ALL,ARCH=recon_waves slurm/train_wave_gpu.slurm         # slopes + wave attention on the half-cell waves
+#     sbatch -t 0-08:00:00 --export=ALL,ARCH=wave2 slurm/train_wave_gpu.slurm   # stage 6: wave attention on the exact core
+#     sbatch -t 0-08:00:00 --export=ALL,ARCH=wave2,BANDS=superbee slurm/train_wave_gpu.slurm   # ... with classical bands
+#                                        # (laptop CPU: ~1.4-1.5x the per-step cost of ARCH=wave, so > 5 h for 3 seeds)
 #     sbatch --export=ALL,ARCH=band slurm/train_wave_gpu.slurm                # learned limiter on the exact-core LTS bands (stage 5;
 #                                                                             #   always exact speeds, ARMS only names the run)
 #     sbatch --export=ALL,SEEDS=0 slurm/train_wave_gpu.slurm                  # one seed
@@ -37,6 +40,7 @@
 #SBATCH -e wave-%j.err
 
 ARCH=${ARCH:-wave}
+[ "$ARCH" = wave2 ] && ARMS=${ARMS:-exact}
 ARMS=${ARMS:-einfeldt}
 SEEDS=${SEEDS:-"0 1 2"}
 CFL=${CFL:-4}
@@ -47,14 +51,16 @@ DEVICE=${DEVICE:-cuda}
 cd "$SLURM_SUBMIT_DIR"
 [ -f train_wave.py ] && [ -f lts_check.py ]      || { echo "ERROR: submit from the repo root (no train_wave.py in $PWD)"; exit 1; }
 for A in $ARMS; do
-    [[ "$A" =~ ^(einfeldt|davis)$ ]]            || { echo "ERROR: arm $A is not einfeldt or davis"; exit 1; }
+    [[ "$A" =~ ^(einfeldt|davis|exact)$ ]]      || { echo "ERROR: arm $A is not einfeldt, davis or exact"; exit 1; }
 done
 case $ARCH in
     wave) ARCH_ARGS="--arch wave"; TAG="" ;;
-    band) ARCH_ARGS="--arch band"; TAG="band_"; CHECK_ARCH="--bands minmod,mc,thetas --speeds davis,einfeldt,exact" ;;
+    wave2) ARCH_ARGS="--arch wave${BANDS:+ --bands $BANDS}"; TAG="wave2_${BANDS:+${BANDS}_}"
+           CHECK_ARCH="--speeds davis,einfeldt,exact --bands minmod,mc,superbee" ;;
+    band) ARCH_ARGS="--arch band"; TAG="band_"; CHECK_ARCH="--bands minmod,mc,superbee,thetas --speeds davis,einfeldt,exact" ;;
     recon) ARCH_ARGS="--arch recon"; TAG="recon_" ;;
     recon_waves) ARCH_ARGS="--arch recon --waves 1"; TAG="reconw_" ;;
-    *) echo "ERROR: ARCH $ARCH is not wave, recon, recon_waves or band"; exit 1 ;;
+    *) echo "ERROR: ARCH $ARCH is not wave, wave2, recon, recon_waves or band"; exit 1 ;;
 esac
 
 module purge

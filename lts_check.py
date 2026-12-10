@@ -173,7 +173,7 @@ def main(argv=None):
     ap.add_argument('--data_dir', default='generated_lts')
     ap.add_argument('--skip', default='', help='random,strong,multi')
     ap.add_argument('--limiters', default='', help='classical second-order LTS rows (einfeldt): minmod,mc,superbee')
-    ap.add_argument('--bands', default='', help='exact core + second-order bands (waves.band_deposit): minmod,mc,thetas')
+    ap.add_argument('--bands', default='', help='exact core + second-order bands (waves.band_deposit): minmod,mc,superbee,thetas')
     ap.add_argument('--model', default='', help='WaveAttn / ReconModel checkpoint(s), comma separated')
     ap.add_argument('--plot', default='', help='strong-suite plots: <plot>_cfl<C>_rho.png, _p.png')
     a = ap.parse_args(argv)
@@ -188,7 +188,8 @@ def main(argv=None):
             sp[f'{"attn" if m.mode == "attn" else "trans"}{i}'] = m
         else:
             m, net, rec, speeds = rc.load(path)
-            sp[f'model{i}'] = (speeds, net, rec) + ((m,) if m.kind == 'band' else ())
+            b = m if m.kind == 'band' else getattr(m, 'bands', None)
+            sp[f'model{i}'] = (speeds, net, rec) + ((b,) if b is not None else ())
         print(f'model{i} ({m.kind}): {path}')
     for C in (float(c) for c in a.cfls.split(',')):
         t0 = time.time()

@@ -8,6 +8,8 @@ nu = S dt/dx, the same jumps across the whole interface, family one-hot.
 Attention: wave w (query) attends to itself and to waves within R interfaces (keys, values) that it would meet
 within the step: tau = o / (nu_w - nu_v) > 0, bias -beta relu(tau - 1)^2 (soft beyond dt), plus a family-pair bias.
 Output head zero-initialised, so the untrained model is the classical scheme.
+speeds='exact' (stage 6): tokens are the exact waves (waves.exact_waves), d acts on shocks and contacts only;
+bands: classical band limiter underneath (waves.band_deposit), stored in the checkpoint.
 '''
 import math
 import torch
@@ -49,11 +51,11 @@ def shift(t, o):
 class WaveAttn(nn.Module):
     kind = 'wave_attn'
 
-    def __init__(self, cfl=4.0, R=None, emb=32, dk=16, speeds='einfeldt', d_max=D_MAX, gamma=wv.GAMMA):
+    def __init__(self, cfl=4.0, R=None, emb=32, dk=16, speeds='einfeldt', d_max=D_MAX, gamma=wv.GAMMA, bands=None):
         super().__init__()
         self.cfg = dict(cfl=cfl, R=R or 2 * math.ceil(cfl) + 1, emb=emb, dk=dk, speeds=speeds, d_max=d_max,
-                        gamma=gamma)
-        self.R, self.dk, self.d_max, self.speeds, self.gamma = self.cfg['R'], dk, d_max, speeds, gamma
+                        gamma=gamma, bands=bands)
+        self.R, self.dk, self.d_max, self.speeds, self.gamma, self.bands = self.cfg['R'], dk, d_max, speeds, gamma, bands
         c = lambda i, o, b=True: nn.Conv2d(i, o, 1, bias=b)
         self.enc = nn.Sequential(c(NF, emb), nn.ELU(), c(emb, emb), nn.ELU())
         self.wq, self.wk, self.wv = c(emb, dk, False), c(emb, dk, False), c(emb, emb)

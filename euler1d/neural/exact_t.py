@@ -146,3 +146,22 @@ def ends(rL, uL, pL, rR, uR, pR, gamma=GAMMA, st=None):
     lo = torch.where(P > pL, uL - aL * q(P / pL), uL - aL)
     hi = torch.where(P > pR, uR + aR * q(P / pR), uR + aR)
     return lo, hi
+
+
+def tokens(rL, uL, pL, rR, uR, pR, gamma=GAMMA, st=None):
+    '''wave tokens of the exact solution: star densities rsL, rsR, speeds (B, 3 waves) S1, S2, S3 (fans: middle of
+    head and tail) and shock flags shL, shR. Vacuum: star states are 0 (use the vac mask from star)'''
+    g = gamma
+    P, uSL, uSR, vac, _ = st if st is not None else star(rL, uL, pL, rR, uR, pR, g)
+
+    def side(r, u, p, us):
+        a, x = torch.sqrt(g * p / r), P / p
+        sh = P > p
+        S = u - a * torch.sqrt(((g + 1) / (2 * g) * x + (g - 1) / (2 * g)).clamp(min=0))
+        rs = torch.where(sh, r * (x + (g - 1) / (g + 1)) / ((g - 1) / (g + 1) * x + 1), r * _pw(x, 1 / g))
+        fan = 0.5 * ((u - a) + (us - a * _pw(x, (g - 1) / (2 * g))))
+        return rs, torch.where(sh, S, fan), sh
+
+    rsL, S1, shL = side(rL, uL, pL, uSL)
+    rsR, S3, shR = side(rR, -uR, pR, -uSR)
+    return rsL, rsR, torch.stack([S1, 0.5 * (uSL + uSR), -S3], 1), shL, shR

@@ -7,7 +7,7 @@ A wave moves nu = S dt/dx cells. The part of each cell it sweeps changes by -W (
 proportion to the swept fraction. Waves from different interfaces are superposed linearly (no interaction).
 At |nu| <= 1 this is exactly first-order HLLC (fluctuation form). Conservative for any nu.
 speeds: 'davis' (as schemes/flux/hllc.py), 'einfeldt' (Roe averages), or 'exact' (exact Riemann solutions,
-exact_deposit; no wave tokens, so no net / recon).
+exact_deposit; wave tokens from exact_waves for net; no recon).
 LTS is not positivity preserving at |nu| > 1 (a CFL-4 near-vacuum problem went negative in one step); samples
 that go negative are redone with substeps at |nu| <= 0.5 (classical, counted in STATS).
 '''
@@ -88,6 +88,19 @@ def exact_deposit(Qp, r, gamma=GAMMA):
     return dQ[..., K:K + n + 1], nu
 
 
+def exact_waves(Qp, gamma=GAMMA):
+    '''exact-solution wave tokens: W (B, 3 waves, 3 vars, n) jumps across the 1-wave, contact, 3-wave (sum = QR - QL),
+    S (B, 3, n) speeds (fans: middle of head and tail), disc (B, 3, n) shocks and contacts (False under vacuum)'''
+    L, R = ex.prim(Qp[..., :-1], gamma), ex.prim(Qp[..., 1:], gamma)
+    st = ex.star(*L, *R, gamma)
+    P, uSL, uSR, vac, _ = st
+    rsL, rsR, S, shL, shR = ex.tokens(*L, *R, gamma, st)
+    QLs, QRs = ex.cons(rsL, uSL, P, gamma), ex.cons(rsR, uSR, P, gamma)
+    W = torch.stack([QLs - Qp[..., :-1], QRs - QLs, Qp[..., 1:] - QRs], 1)
+    disc = torch.stack([shL, torch.ones_like(shL), shR], 1) & ~vac[:, None]
+    return torch.where(vac[:, None, None], torch.zeros_like(W), W), S, disc
+
+
 def _update(Qp, r, gamma, speeds):
     '''-> dQ, W, S, nu (W, S are None for exact)'''
     if speeds == 'exact':
@@ -114,6 +127,8 @@ def _minmod(a, b):
 
 BAND_LIM = {'minmod': _minmod,
             'mc': lambda a, b: torch.sign(a) * (a * b > 0) * torch.minimum(2 * torch.minimum(a.abs(), b.abs()), (a + b).abs() / 2),
+            'superbee': lambda a, b: torch.sign(a) * (a * b > 0) * torch.maximum(torch.minimum(2 * a.abs(), b.abs()),
+                                                                                   torch.minimum(a.abs(), 2 * b.abs())),
             # Liu & Dong (2020) eq. 36: central slope unless one side is more than S_THETA x the other
             'thetas': lambda a, b: torch.where(S_THETA * torch.minimum(a.abs(), b.abs()) >= torch.maximum(a.abs(), b.abs()),
                                                (a + b) / 2, _minmod(a, b))}
@@ -221,6 +236,8 @@ def step(Qp, r, gamma=GAMMA, speeds='davis', net=None, G=0, recon=None, bands=No
     '''Qp (B, 3, M) padded state, r (B, 1, 1) dt/dx -> (new Qp, max |nu|); outer cells are only valid as far
     as waves from outside the window cannot reach; G outer cells per side are ignored by the checks.
     net(Qp, W, S, nu) -> d (B, 3, n): wave speed x e^d, strength x e^-d (S W unchanged, so still conservative).
+    speeds='exact': tokens are the exact waves (exact_waves); d acts on shocks and contacts only, fans stay exact;
+    works with bands (the learned move is added to the exact + band step).
     Fallback (trust region): interfaces that can reach a cell made invalid vs the classical step use d = 0;
     samples that needed classical substeps use the classical result.
     recon(Qp) -> slopes sig (B, 3, M): the step runs on half-cells Q -/+ sig/2 (nu doubles) and is averaged back,
@@ -230,16 +247,26 @@ def step(Qp, r, gamma=GAMMA, speeds='davis', net=None, G=0, recon=None, bands=No
         h = torch.stack([Qp - sig / 2, Qp + sig / 2], -1).flatten(-2)
         new, mx = step(h, 2 * r, gamma, speeds, net, 2 * G)
         return new.unflatten(-1, (-1, 2)).mean(-1), mx / 2
-    if speeds == 'exact' and (net is not None or recon is not None):
-        raise NotImplementedError('exact core has no wave tokens yet (stage 6)')
+    if speeds == 'exact' and recon is not None:
+        raise NotImplementedError('exact core: use bands, not recon')
     cls, W, S, nu, sb = classical(Qp, r, gamma, speeds, G, bands)
     if net is None:
         return cls, _amax(nu)
-    d = net(Qp, W, S, nu)
     keep = sb[:, None, None]
+    if speeds == 'exact':
+        # a shock or contact contributes exactly deposit(W, nu) to the exact deposit: move it, keep S W (stage 6)
+        W, S, disc = exact_waves(Qp, gamma)
+        nu = S * r
+        base = deposit(W, nu)
+        d = net(Qp, W, S, nu) * disc
 
-    def apply(d):
-        return torch.where(keep, cls, Qp + deposit(W * torch.exp(-d)[:, :, None], nu * torch.exp(d)))
+        def apply(d):
+            return torch.where(keep, cls, cls + (deposit(W * torch.exp(-d)[:, :, None], nu * torch.exp(d)) - base))
+    else:
+        d = net(Qp, W, S, nu)
+
+        def apply(d):
+            return torch.where(keep, cls, Qp + deposit(W * torch.exp(-d)[:, :, None], nu * torch.exp(d)))
 
     new = apply(d)
     # reverting can lengthen a wave and break another cell, so repeat; then whole samples

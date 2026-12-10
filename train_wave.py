@@ -101,7 +101,7 @@ def scheme(model):
         return dict(speeds=model.speeds, net=model.wave, recon=model)
     if model.kind == 'band':
         return dict(speeds='exact', bands=model)
-    return dict(speeds=model.speeds, net=model)
+    return dict(speeds=model.speeds, net=model, bands=model.bands)
 
 
 def evaluate(model, ev, dev='cpu'):
@@ -128,7 +128,8 @@ def main(argv=None):
     p.add_argument('--train_on', default='both', choices=['both', 'suite'])
     p.add_argument('--waves', type=int, default=0, help='recon: also wave attention on the half-cell waves')
     p.add_argument('--init_lim', default=None, choices=rc.NAMES, help='recon / band: limiter with 90%% weight at init (minmod / mc)')
-    p.add_argument('--speeds', default='einfeldt', choices=['davis', 'einfeldt'])
+    p.add_argument('--speeds', default='einfeldt', choices=['davis', 'einfeldt', 'exact'])
+    p.add_argument('--bands', default=None, choices=list(wv.BAND_LIM), help='wave + exact: classical bands underneath')
     p.add_argument('--emb', type=int, default=32)
     p.add_argument('--dk', type=int, default=16, help='wave attention')
     p.add_argument('--d_max', type=float, default=0.5, help='wave attention')
@@ -141,6 +142,8 @@ def main(argv=None):
     p.add_argument('--device', default='cpu')
     p.add_argument('--threads', type=int, default=0, help='torch CPU threads (0: default)')
     a = p.parse_args(argv)
+    if a.bands and (a.arch != 'wave' or a.speeds != 'exact'):
+        p.error('--bands needs --arch wave --speeds exact')
     os.makedirs(a.out, exist_ok=True)
     torch.manual_seed(a.seed)
     if a.threads:
@@ -154,7 +157,7 @@ def main(argv=None):
     elif a.arch in ('trans', 'attn'):
         model = pair_norm.build(a.cfl, 'attn' if a.arch == 'attn' else 'transport')
     else:
-        model = WaveAttn(a.cfl, emb=a.emb, dk=a.dk, speeds=a.speeds, d_max=a.d_max)
+        model = WaveAttn(a.cfl, emb=a.emb, dk=a.dk, speeds=a.speeds, d_max=a.d_max, bands=a.bands)
     model = model.double().to(a.device)
     print(f'{type(model).__name__}: {sum(p.numel() for p in model.parameters())} parameters')
 
@@ -164,7 +167,7 @@ def main(argv=None):
     for name in dict.fromkeys(['std', 'strong'] + kinds):
         d = get(a, 'eval', a.n_eval, 200, round(200 / a.cfl), name)
         sc = qs if name == 'std' else scales(d)  # standard set: same metric as lts_check / evaluate
-        P = run(d, dict(speeds=a.speeds), a.device)
+        P = run(d, dict(speeds=a.speeds, bands=a.bands if a.arch == 'wave' else None), a.device)  # cls: model at d = 0
         base = dict(sc=sc, cls=mse(P, d, sc), cls_h=mse(P, d, sc, H + 1))
         if a.arch == 'band':
             base['cls2'] = mse(run(d, dict(speeds='exact', bands=a.init_lim), a.device), d, sc)
