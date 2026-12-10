@@ -3,6 +3,8 @@
 #     sbatch slurm/train_wave_gpu.slurm                                       # wave attention, einfeldt, CFL 4, seeds 0 1 2
 #     sbatch --export=ALL,ARCH=recon slurm/train_wave_gpu.slurm               # learned sub-cell slopes (euler1d/neural/recon.py)
 #     sbatch --export=ALL,ARCH=recon_waves slurm/train_wave_gpu.slurm         # slopes + wave attention on the half-cell waves
+#     sbatch --export=ALL,ARCH=band slurm/train_wave_gpu.slurm                # learned limiter on the exact-core LTS bands (stage 5;
+#                                                                             #   always exact speeds, ARMS only names the run)
 #     sbatch --export=ALL,SEEDS=0 slurm/train_wave_gpu.slurm                  # one seed
 #     sbatch --export=ALL,ARMS="einfeldt davis" slurm/train_wave_gpu.slurm    # wave speed estimates to train with
 #     sbatch --export=ALL,CFL=2 slurm/train_wave_gpu.slurm                    # another CFL (data and runs are per CFL)
@@ -49,9 +51,10 @@ for A in $ARMS; do
 done
 case $ARCH in
     wave) ARCH_ARGS="--arch wave"; TAG="" ;;
+    band) ARCH_ARGS="--arch band"; TAG="band_"; CHECK_ARCH="--bands minmod,mc,thetas --speeds davis,einfeldt,exact" ;;
     recon) ARCH_ARGS="--arch recon"; TAG="recon_" ;;
     recon_waves) ARCH_ARGS="--arch recon --waves 1"; TAG="reconw_" ;;
-    *) echo "ERROR: ARCH $ARCH is not wave, recon or recon_waves"; exit 1 ;;
+    *) echo "ERROR: ARCH $ARCH is not wave, recon, recon_waves or band"; exit 1 ;;
 esac
 
 module purge
@@ -93,7 +96,7 @@ for A in $ARMS; do
             --data_dir $DATA --device $DEVICE --threads $SLURM_CPUS_PER_TASK $TRAIN_EXTRA \
         && MODELS=$RUN/model_final.pt$([ -f $RUN/model_best.pt ] && echo ,$RUN/model_best.pt) \
         && apptainer exec --nv $SIF python -u lts_check.py --cfls $CFL --speeds davis,einfeldt \
-            --model $MODELS --limiters minmod,mc,superbee --data_dir $LTS_DATA --plot $RUN/strong $SKIP $CHECK_EXTRA > $RUN/lts_check.tmp \
+            --model $MODELS --limiters minmod,mc,superbee --data_dir $LTS_DATA --plot $RUN/strong $SKIP $CHECK_EXTRA $CHECK_ARCH > $RUN/lts_check.tmp \
         && mv $RUN/lts_check.tmp $RUN/lts_check.txt && cat $RUN/lts_check.txt
         rc=$?
         echo "================ $A seed $S: exit $rc $(date) ================"
@@ -102,7 +105,7 @@ for A in $ARMS; do
 done
 
 # one table over everything in OUT (reads the result.json files); cls > 1: the model beats the classical LTS;
-# cls2 (recon runs): ratio vs the classical second-order LTS with the init limiter
+# cls2 (recon / band runs): ratio vs the classical second-order LTS (recon: half-cell; band: bands) with the init limiter
 echo "================ summary ================"
 apptainer exec --nv $SIF python - "$OUT" <<'EOF'
 import glob, json, os, sys

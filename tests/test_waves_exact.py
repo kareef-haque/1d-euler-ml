@@ -120,3 +120,28 @@ def test_bands_density_wave_exact_at_integer_nu():
     for lim in ('minmod', 'thetas'):
         new = wv.classical(pad, T(2 / 100.0).view(1, 1, 1), G, 'exact', P, lim)[0][..., P:-P]
         assert torch.allclose(new, Q.roll(2, -1), rtol=1e-11, atol=0), lim
+
+
+def test_band_model():
+    '''learned limiter: one-hot weights = classical band limiter; conservative; finite gradients through a rollout'''
+    from euler1d.neural import recon as rc
+    torch.manual_seed(0)
+    m = rc.BandModel(4.0, 8).double()
+    Qp = _row(_rand(4, 10, 5, strong=True), 14)
+    r = _r(Qp, 4.0)
+    with torch.no_grad():
+        m.net[-1].bias.view(4, 3)[2] = 60.0
+    assert torch.allclose(wv.band_deposit(Qp, r, m, G), wv.band_deposit(Qp, r, 'mc', G), rtol=0, atol=1e-9 * Qp.abs().max())
+    with torch.no_grad():
+        m.net[-1].bias.view(4, 3)[2] = math.log(27.0)
+        m.net[-1].weight.normal_(0, 0.3)
+    dQ = wv.band_deposit(Qp, r, m, G)
+    assert (dQ.sum(-1).abs() / Qp.abs().amax(-1)).max() < 1e-12
+    Q = _row(_rand(4, 3, 6), 0)
+    Q = torch.cat([Q[..., :1].expand(-1, -1, 30), Q[..., 1:2].expand(-1, -1, 20), Q[..., 2:].expand(-1, -1, 30)], -1)
+    Qh = Q[:, None].expand(-1, 4, -1, -1)
+    dt = 4e-3 / 1500 * torch.ones(4, dtype=torch.float64)
+    P = wv.rollout(Qh, 12, dt, 1e-3, G, 'exact', bands=m)[0]
+    P.pow(2).mean().backward()
+    g = torch.cat([p.grad.flatten() for p in m.parameters()])
+    assert torch.isfinite(P).all() and torch.isfinite(g).all() and g.abs().sum() > 0

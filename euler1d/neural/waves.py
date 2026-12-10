@@ -130,12 +130,14 @@ def band_deposit(Qp, r, lim='minmod', gamma=GAMMA):
     zero-mean ramp moved rigidly at that family's speed (nu = lambda r cells); its exact averages over the cells it
     reaches are added. Zero-mean, so conservative for any slope and CFL; for linear advection the cell means plus the
     ramps are the transported reconstruction (time-centred, exact at integer nu). Slopes are 0 in the end cells.
-    -> dQ (B, 3, M)'''
+    lim: name in BAND_LIM, or a callable lim(Qp, a, b, nu) -> slopes (B, 3, M - 2) from the characteristic differences
+    a (left), b (right) of the interior cells (recon.BandModel). -> dQ (B, 3, M)'''
     lam, R, L = eig(Qp, gamma)
     d = Qp[..., 1:] - Qp[..., :-1]
     ch = lambda x: torch.einsum('bmkv,bvm->bkm', L[:, 1:-1], x)
-    al = nn.functional.pad(BAND_LIM[lim](ch(d[..., :-1]), ch(d[..., 1:])), (1, 1))
+    a, b = ch(d[..., :-1]), ch(d[..., 1:])
     nu = lam * r
+    al = nn.functional.pad(BAND_LIM[lim](a, b) if isinstance(lim, str) else lim(Qp, a, b, nu), (1, 1))
     # Liu & Dong eq. 5: a family's slope is dropped where its characteristics from neighbouring cells cross
     # within the step (bands entering a shock do not keep their strength)
     dn = (nu[..., 1:] - nu[..., :-1]).detach() + 1
@@ -181,7 +183,7 @@ def classical(Qp, r, gamma=GAMMA, speeds='davis', G=0, bands=None):
     dQ, W, S, nu = _update(Qp, r, gamma, speeds)
     neg = lambda Q: _inner(~((lambda r_, u_, p_: (r_ > 0) & (p_ > 0))(*prim(Q, gamma))), G).any(-1)
     new = Qp + dQ
-    if bands:
+    if bands is not None:
         hi = new + band_deposit(Qp, r, bands, gamma)
         with torch.no_grad():
             nb = neg(hi)

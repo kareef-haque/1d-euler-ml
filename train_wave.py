@@ -1,6 +1,6 @@
 '''
 Train WaveAttn (wave-token attention, milestone 2; --arch wave) or ReconModel (learned sub-cell slopes,
-milestone 3; --arch recon [--waves 1]) or the CNN / attention transport scheme (--arch trans / attn, euler1d/neural/pair_norm.py)
+milestone 3; --arch recon [--waves 1]) or BandModel (learned limiter on the exact-core LTS bands; --arch band) or the CNN / attention transport scheme (--arch trans / attn, euler1d/neural/pair_norm.py)
 at CFL C, per-sample dt, on random Riemann problems:
 standard ranges + strong set (nfv_dataset.sample_strong), half each; or --train_on suite:
 randomized versions of the 8 strong-suite problems (sample_suite). Loss: MSE over the rollout of the conserved variables scaled per sample by (rho_max, rho_max smax, rho_max smax^2), so strong and standard problems weigh alike.
@@ -99,6 +99,8 @@ def scheme(model):
         return dict(pair=model)
     if model.kind == 'recon':
         return dict(speeds=model.speeds, net=model.wave, recon=model)
+    if model.kind == 'band':
+        return dict(speeds='exact', bands=model)
     return dict(speeds=model.speeds, net=model)
 
 
@@ -122,10 +124,10 @@ def main(argv=None):
     p.add_argument('--schedule', default=SCHEDULE)
     p.add_argument('--n_train', type=int, default=1024, help='per kind (standard, strong)')
     p.add_argument('--batch_size', type=int, default=32)
-    p.add_argument('--arch', default='wave', choices=['wave', 'recon', 'trans', 'attn'])
+    p.add_argument('--arch', default='wave', choices=['wave', 'recon', 'trans', 'attn', 'band'])
     p.add_argument('--train_on', default='both', choices=['both', 'suite'])
     p.add_argument('--waves', type=int, default=0, help='recon: also wave attention on the half-cell waves')
-    p.add_argument('--init_lim', default='minmod', choices=rc.NAMES, help='recon: limiter with 90%% weight at init')
+    p.add_argument('--init_lim', default=None, choices=rc.NAMES, help='recon / band: limiter with 90%% weight at init (minmod / mc)')
     p.add_argument('--speeds', default='einfeldt', choices=['davis', 'einfeldt'])
     p.add_argument('--emb', type=int, default=32)
     p.add_argument('--dk', type=int, default=16, help='wave attention')
@@ -143,7 +145,11 @@ def main(argv=None):
     torch.manual_seed(a.seed)
     if a.threads:
         torch.set_num_threads(a.threads)
-    if a.arch == 'recon':
+    a.init_lim = a.init_lim or ('mc' if a.arch == 'band' else 'minmod')
+    if a.arch == 'band':
+        a.speeds = 'exact'
+        model = rc.BandModel(a.cfl, a.emb, rc.NAMES.index(a.init_lim))
+    elif a.arch == 'recon':
         model = rc.ReconModel(a.cfl, a.emb, rc.NAMES.index(a.init_lim), a.waves, a.speeds, dk=a.dk, d_max=a.d_max)
     elif a.arch in ('trans', 'attn'):
         model = pair_norm.build(a.cfl, 'attn' if a.arch == 'attn' else 'transport')
@@ -160,6 +166,8 @@ def main(argv=None):
         sc = qs if name == 'std' else scales(d)  # standard set: same metric as lts_check / evaluate
         P = run(d, dict(speeds=a.speeds), a.device)
         base = dict(sc=sc, cls=mse(P, d, sc), cls_h=mse(P, d, sc, H + 1))
+        if a.arch == 'band':
+            base['cls2'] = mse(run(d, dict(speeds='exact', bands=a.init_lim), a.device), d, sc)
         if a.arch == 'recon':
             base['cls2'] = mse(run(d, dict(speeds=a.speeds, recon=rc.fixed(rc.NAMES.index(a.init_lim))), a.device), d, sc)
         if name == 'std':

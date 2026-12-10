@@ -188,7 +188,7 @@ def main(argv=None):
             sp[f'{"attn" if m.mode == "attn" else "trans"}{i}'] = m
         else:
             m, net, rec, speeds = rc.load(path)
-            sp[f'model{i}'] = (speeds, net, rec)
+            sp[f'model{i}'] = (speeds, net, rec) + ((m,) if m.kind == 'band' else ())
         print(f'model{i} ({m.kind}): {path}')
     for C in (float(c) for c in a.cfls.split(',')):
         t0 = time.time()

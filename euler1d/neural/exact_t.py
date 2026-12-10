@@ -27,6 +27,12 @@ def flux(r, u, p, gamma=GAMMA):
     return torch.stack([r * u, r * u * u + p, u * (E + p)], -2)
 
 
+def _pw(x, k):
+    '''x ** k for x >= 0 (0 at x <= 0) with finite gradients at 0'''
+    pos = x > 0
+    return torch.where(pos, torch.where(pos, x, torch.ones_like(x)) ** k, torch.zeros_like(x))
+
+
 def _fk(P, r, p, a, g):
     '''Toro (4.6)-(4.7): velocity change across the K wave and its derivative'''
     A, B = 2 / ((g + 1) * r), (g - 1) / (g + 1) * p
@@ -34,7 +40,7 @@ def _fk(P, r, p, a, g):
     q = torch.sqrt(A / (P + B))
     fs, ds = (P - p) * q, q * (1 - (P - p) / (2 * (B + P)))
     x = (P.clamp(min=0) / p)
-    fr = 2 * a / (g - 1) * (x ** ((g - 1) / (2 * g)) - 1)
+    fr = 2 * a / (g - 1) * (_pw(x, (g - 1) / (2 * g)) - 1)
     dr = x.clamp(min=TOL) ** (-(g + 1) / (2 * g)) / (r * a)
     return torch.where(sh, fs, fr), torch.where(sh, ds, dr)
 
@@ -64,24 +70,28 @@ def star(rL, uL, pL, rR, uR, pR, gamma=GAMMA):
         (a, da), (b, db) = _fk(P, rL, pL, aL, g), _fk(P, rR, pR, aR, g)
         return a + b + du, da + db
 
-    lo = torch.zeros_like(pL)
-    hi = torch.maximum(torch.maximum(pL, pR), _guess(rL, uL, pL, aL, rR, uR, pR, aR, g))
-    for _ in range(200):
-        up = (f(hi)[0] < 0) & ~vac
-        if not up.any():
-            break
-        hi = torch.where(up, hi * 10, hi)
-    P = _guess(rL, uL, pL, aL, rR, uR, pR, aR, g).clamp(max=hi)
-    ok = vac.clone()
-    for _ in range(ITERS):
+    with torch.no_grad():  # iterate off the graph: brackets / bisection would give NaN gradients
+        lo = torch.zeros_like(pL)
+        hi = torch.maximum(torch.maximum(pL, pR), _guess(rL, uL, pL, aL, rR, uR, pR, aR, g))
+        for _ in range(200):
+            up = (f(hi)[0] < 0) & ~vac
+            if not up.any():
+                break
+            hi = torch.where(up, hi * 10, hi)
+        P = _guess(rL, uL, pL, aL, rR, uR, pR, aR, g).clamp(max=hi)
+        ok = vac.clone()
+        for _ in range(ITERS):
+            F, dF = f(P)
+            lo, hi = torch.where(F < 0, P, lo), torch.where(F > 0, P, hi)
+            N = P - F / dF
+            mid = torch.where(lo > 0, torch.sqrt(lo * hi), 0.5 * hi)
+            N = torch.where((N >= lo) & (N <= hi) & torch.isfinite(N), N, mid)
+            P, ok = torch.where(ok, P, N), ok | (2 * (N - P).abs() <= CONV * (N + P)) | (F == 0)
+            if ok.all():
+                break
+    if torch.is_grad_enabled():  # one Newton step on the graph = implicit-function gradient at the root
         F, dF = f(P)
-        lo, hi = torch.where(F < 0, P, lo), torch.where(F > 0, P, hi)
-        N = P - F / dF
-        mid = torch.where(lo > 0, torch.sqrt(lo * hi), 0.5 * hi)
-        N = torch.where((N >= lo) & (N <= hi) & torch.isfinite(N), N, mid)
-        P, ok = torch.where(ok, P, N), ok | (2 * (N - P).abs() <= CONV * (N + P)) | (F == 0)
-        if ok.all():
-            break
+        P = torch.where(vac | (P <= 0), P, P - F / torch.where(vac | (P <= 0), torch.ones_like(dF), dF))
     P = torch.where(vac, torch.zeros_like(P), P)
     us = 0.5 * (uL + uR) + 0.5 * (_fk(P, rR, pR, aR, g)[0] - _fk(P, rL, pL, aL, g)[0])
     uSL = torch.where(vac, uL + 2 * aL / (g - 1), us)
@@ -95,10 +105,10 @@ def _side(s, r, u, p, a, us, ps, g):
     sh = ps > p
     S = u - a * torch.sqrt(((g + 1) / (2 * g) * x + (g - 1) / (2 * g)).clamp(min=0))
     rsh = r * (x + (g - 1) / (g + 1)) / ((g - 1) / (g + 1) * x + 1)
-    rra = r * x.clamp(min=0) ** (1 / g)
-    head, tail = u - a, us - a * x.clamp(min=0) ** ((g - 1) / (2 * g))
+    rra = r * _pw(x, 1 / g)
+    head, tail = u - a, us - a * _pw(x, (g - 1) / (2 * g))
     af = (2 / (g + 1) * (a + (g - 1) / 2 * (u - s))).clamp(min=0)
-    fr, fu, fp = r * (af / a) ** (2 / (g - 1)), 2 / (g + 1) * (a + (g - 1) / 2 * u + s), p * (af / a) ** (2 * g / (g - 1))
+    fr, fu, fp = r * _pw(af / a, 2 / (g - 1)), 2 / (g + 1) * (a + (g - 1) / 2 * u + s), p * _pw(af / a, 2 * g / (g - 1))
     rs = torch.where(sh, rsh, rra)
     pre = torch.where(sh, s < S, s <= head)
     fan = ~sh & (s > head) & (s <= tail)
