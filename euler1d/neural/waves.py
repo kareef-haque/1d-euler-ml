@@ -6,13 +6,16 @@ Interface m (between cells m and m+1) gives 3 waves from the HLLC fan:
 A wave moves nu = S dt/dx cells. The part of each cell it sweeps changes by -W (nu > 0) or +W (nu < 0), in
 proportion to the swept fraction. Waves from different interfaces are superposed linearly (no interaction).
 At |nu| <= 1 this is exactly first-order HLLC (fluctuation form). Conservative for any nu.
-speeds: 'davis' (as schemes/flux/hllc.py) or 'einfeldt' (Roe averages).
+speeds: 'davis' (as schemes/flux/hllc.py), 'einfeldt' (Roe averages), or 'exact' (exact Riemann solutions,
+exact_deposit; no wave tokens, so no net / recon).
 LTS is not positivity preserving at |nu| > 1 (a CFL-4 near-vacuum problem went negative in one step); samples
 that go negative are redone with substeps at |nu| <= 0.5 (classical, counted in STATS).
 '''
 import math
 import torch
 from torch import nn
+
+from euler1d.neural import exact_t as ex
 
 GAMMA = 1.4
 EPS = 1e-14
@@ -63,6 +66,89 @@ def deposit(W, nu):
     return dQ[..., K:K + n + 1]
 
 
+def exact_deposit(Qp, r, gamma=GAMMA):
+    '''LTS-Godunov with exact Riemann solutions (LeVeque 1985), superposed linearly.
+    H(xi) = xi Q - f(Q) has dH/dxi = Q in fans and is continuous across shocks and contacts (RH), so the part of
+    cell [s1, s2] (in cells from the interface) covered by one interface's solution changes by
+    r [H(s2 / r) - H(s1 / r)] - Q0 (r = dt/dx). Exact fans, conservative for any CFL, = Godunov at |nu| <= 1.
+    -> dQ (B, 3, n + 1), nu (B, 2, n) of the slowest and fastest waves'''
+    L, R = ex.prim(Qp[..., :-1], gamma), ex.prim(Qp[..., 1:], gamma)
+    st = ex.star(*L, *R, gamma)
+    nu = torch.stack(ex.ends(*L, *R, gamma, st), 1) * r
+    B, n = L[0].shape
+    K = min(n + 1, max(1, math.ceil(_amax(nu))))
+    xi = (torch.arange(-K, K + 1, dtype=Qp.dtype, device=Qp.device) / r).expand(B, n, 2 * K + 1)
+    s = ex.sample(*L, *R, xi, gamma, st)
+    H = (xi[:, :, None] * ex.cons(*s, gamma) - ex.flux(*s, gamma)).transpose(1, 2)
+    dH = r[..., None] * H.diff(dim=-1)  # (B, 3, n, 2K): edge pair j spans s in [j - K, j - K + 1]
+    dQ = Qp.new_zeros(B, 3, n + 1 + 2 * K)
+    for o in range(K):
+        dQ[..., K + 1 + o:K + 1 + o + n] += dH[..., K + o] - Qp[..., 1:]
+        dQ[..., K - o:K - o + n] += dH[..., K - 1 - o] - Qp[..., :-1]
+    return dQ[..., K:K + n + 1], nu
+
+
+def _update(Qp, r, gamma, speeds):
+    '''-> dQ, W, S, nu (W, S are None for exact)'''
+    if speeds == 'exact':
+        dQ, nu = exact_deposit(Qp, r, gamma)
+        return dQ, None, None, nu
+    W, S = waves(Qp[..., :-1], Qp[..., 1:], gamma, speeds)
+    return deposit(W, S * r), W, S, S * r
+
+
+def eig(Q, gamma=GAMMA):
+    '''Euler eigen-system at Q (B, 3, M) -> speeds (B, 3, M), right eigenvectors R (B, M, 3 vars, 3 families), L = R^-1'''
+    r, u, p = prim(Q, gamma)
+    c = torch.sqrt(gamma * p.clamp(min=EPS) / r)
+    H = (Q[:, 2] + p) / r
+    one = torch.ones_like(u)
+    R = torch.stack([torch.stack([one, u - c, H - u * c], -1), torch.stack([one, u, 0.5 * u * u], -1),
+                     torch.stack([one, u + c, H + u * c], -1)], -1)
+    return torch.stack([u - c, u, u + c], 1), R, torch.linalg.inv(R)
+
+
+def _minmod(a, b):
+    return torch.sign(a) * (a * b > 0) * torch.minimum(a.abs(), b.abs())
+
+
+BAND_LIM = {'minmod': _minmod,
+            'mc': lambda a, b: torch.sign(a) * (a * b > 0) * torch.minimum(2 * torch.minimum(a.abs(), b.abs()), (a + b).abs() / 2),
+            # Liu & Dong (2020) eq. 36: central slope unless one side is more than S_THETA x the other
+            'thetas': lambda a, b: torch.where(S_THETA * torch.minimum(a.abs(), b.abs()) >= torch.maximum(a.abs(), b.abs()),
+                                               (a + b) / 2, _minmod(a, b))}
+S_THETA = 8.0
+
+
+def _ramp(y):
+    '''integral of the zero-mean unit ramp g(x) = x on [-1/2, 1/2] from -inf to y'''
+    return torch.where(y.abs() <= 0.5, 0.5 * (y * y - 0.25), torch.zeros_like(y))
+
+
+def band_deposit(Qp, r, lim='minmod', gamma=GAMMA):
+    '''second-order part: the limited slope of each cell, split into characteristic families at the cell state, is a
+    zero-mean ramp moved rigidly at that family's speed (nu = lambda r cells); its exact averages over the cells it
+    reaches are added. Zero-mean, so conservative for any slope and CFL; for linear advection the cell means plus the
+    ramps are the transported reconstruction (time-centred, exact at integer nu). Slopes are 0 in the end cells.
+    -> dQ (B, 3, M)'''
+    lam, R, L = eig(Qp, gamma)
+    d = Qp[..., 1:] - Qp[..., :-1]
+    ch = lambda x: torch.einsum('bmkv,bvm->bkm', L[:, 1:-1], x)
+    al = nn.functional.pad(BAND_LIM[lim](ch(d[..., :-1]), ch(d[..., 1:])), (1, 1))
+    nu = lam * r
+    # Liu & Dong eq. 5: a family's slope is dropped where its characteristics from neighbouring cells cross
+    # within the step (bands entering a shock do not keep their strength)
+    dn = (nu[..., 1:] - nu[..., :-1]).detach() + 1
+    al = al * ((nn.functional.pad(dn, (1, 0), value=1) >= 0) & (nn.functional.pad(dn, (0, 1), value=1) >= 0))
+    B, _, M = Qp.shape
+    K = math.ceil(_amax(nu)) + 1
+    dQ = Qp.new_zeros(B, 3, M + 2 * K)
+    for o in range(-K, K + 1):
+        w = (_ramp(o + 0.5 - nu) - _ramp(o - 0.5 - nu)) * al
+        dQ[..., K + o:K + o + M] += torch.einsum('bmvk,bkm->bvm', R, w)
+    return dQ[..., K:K + M]
+
+
 def _amax(nu):
     a = nu.detach().abs()
     return torch.where(torch.isfinite(a), a, 0).max().item()
@@ -77,7 +163,7 @@ def _ok(Q, R, gamma=GAMMA):
 
 EPS_LIM, T_MAX = 0.1, 10.0
 SUB_NU = 0.5
-STATS = dict(steps=0, sub=0)  # sample-steps, and those that needed the substep fallback
+STATS = dict(steps=0, sub=0, first=0)  # sample-steps, those that needed the substep fallback, band samples redone first-order
 
 
 def _inner(m, G):
@@ -88,15 +174,21 @@ def _inner(m, G):
     return m
 
 
-def classical(Qp, r, gamma=GAMMA, speeds='davis', G=0):
+def classical(Qp, r, gamma=GAMMA, speeds='davis', G=0, bands=None):
     '''LTS step; samples left with rho or p <= 0 in the interior are redone with substeps at |nu| <= SUB_NU
-    (first-order HLLC, positive with Einfeldt speeds). Returns new, W, S, nu, mask of redone samples'''
-    W, S = waves(Qp[..., :-1], Qp[..., 1:], gamma, speeds)
-    nu = S * r
-    new = Qp + deposit(W, nu)
+    (first-order HLLC, positive with Einfeldt speeds; exact Godunov for speeds='exact').
+    Returns new, W, S, nu, mask of redone samples'''
+    dQ, W, S, nu = _update(Qp, r, gamma, speeds)
+    neg = lambda Q: _inner(~((lambda r_, u_, p_: (r_ > 0) & (p_ > 0))(*prim(Q, gamma))), G).any(-1)
+    new = Qp + dQ
+    if bands:
+        hi = new + band_deposit(Qp, r, bands, gamma)
+        with torch.no_grad():
+            nb = neg(hi)
+        STATS['first'] += int(nb.sum())
+        new = torch.where(nb[:, None, None], new, hi)  # first-order step for samples the bands make negative
     with torch.no_grad():
-        rr, _, pp = prim(new, gamma)
-        sb = _inner(~((rr > 0) & (pp > 0)), G).any(-1)
+        sb = neg(new)
     STATS['steps'] += Qp.shape[0]
     if sb.any():
         i = sb.nonzero()[:, 0]
@@ -104,8 +196,7 @@ def classical(Qp, r, gamma=GAMMA, speeds='davis', G=0):
         q, ri = Qp[i], r[i]
         n = max(1, math.ceil(_amax(nu[i]) / SUB_NU))
         for _ in range(n):
-            Wq, Sq = waves(q[..., :-1], q[..., 1:], gamma, speeds)
-            q = q + deposit(Wq, Sq * ri / n)
+            q = q + _update(q, ri / n, gamma, speeds)[0]
         new = new.index_put((i,), q)
     return new, W, S, nu, sb
 
@@ -124,7 +215,7 @@ def safe_slopes(Qp, sig, gamma=GAMMA):
     return torch.where(ok[:, None], sig, torch.zeros_like(sig))
 
 
-def step(Qp, r, gamma=GAMMA, speeds='davis', net=None, G=0, recon=None):
+def step(Qp, r, gamma=GAMMA, speeds='davis', net=None, G=0, recon=None, bands=None):
     '''Qp (B, 3, M) padded state, r (B, 1, 1) dt/dx -> (new Qp, max |nu|); outer cells are only valid as far
     as waves from outside the window cannot reach; G outer cells per side are ignored by the checks.
     net(Qp, W, S, nu) -> d (B, 3, n): wave speed x e^d, strength x e^-d (S W unchanged, so still conservative).
@@ -137,7 +228,9 @@ def step(Qp, r, gamma=GAMMA, speeds='davis', net=None, G=0, recon=None):
         h = torch.stack([Qp - sig / 2, Qp + sig / 2], -1).flatten(-2)
         new, mx = step(h, 2 * r, gamma, speeds, net, 2 * G)
         return new.unflatten(-1, (-1, 2)).mean(-1), mx / 2
-    cls, W, S, nu, sb = classical(Qp, r, gamma, speeds, G)
+    if speeds == 'exact' and (net is not None or recon is not None):
+        raise NotImplementedError('exact core has no wave tokens yet (stage 6)')
+    cls, W, S, nu, sb = classical(Qp, r, gamma, speeds, G, bands)
     if net is None:
         return cls, _amax(nu)
     d = net(Qp, W, S, nu)
@@ -164,7 +257,7 @@ def step(Qp, r, gamma=GAMMA, speeds='davis', net=None, G=0, recon=None):
     return new, _amax(nu * torch.exp(d))
 
 
-def rollout(Q, G, dt, dx, gamma=GAMMA, speeds='davis', sub=1, net=None, recon=None):
+def rollout(Q, G, dt, dx, gamma=GAMMA, speeds='davis', sub=1, net=None, recon=None, bands=None):
     '''same protocol as baseline.first_order: exact ghost cells from the slice at the start of each step,
     held over sub substeps. Q (B, T, 3, N + 2G) -> (B, T, 3, N), max |nu| over the rollout'''
     B, T, _, M = Q.shape
@@ -174,7 +267,7 @@ def rollout(Q, G, dt, dx, gamma=GAMMA, speeds='davis', sub=1, net=None, recon=No
     for k in range(1, T):
         for _ in range(sub):
             pad = torch.cat([Q[:, k - 1, :, :G], cur, Q[:, k - 1, :, G + N:]], -1)
-            new, m = step(pad, r, gamma, speeds, net, G, recon)
+            new, m = step(pad, r, gamma, speeds, net, G, recon, bands)
             cur, mx = new[..., G:G + N], max(mx, m)
         out.append(cur)
     return torch.stack(out, 1), mx

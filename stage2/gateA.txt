@@ -1,0 +1,69 @@
+
+CFL 1: 100 test problems, nx 200, 200 steps, per_sample dt, G 4
+  scheme              ratio    med   win  ratio_h  bad  max nu    sub
+  HLLC-1 x2           1.000  1.000  0.00    1.000    0    0.00  0.000
+  LTS einfeldt        1.182  1.254  1.00    1.284    0    1.01  0.000
+  LTS exact           1.182  1.272  1.00    1.284    0    1.01  0.000
+
+Strong suite, CFL 1: relative L1 density error at the final time (neg = rho or p <= 0 at some step)
+  sod      smax     693  HLLC-1 1.61e-02   LTS einfeldt 1.28e-02   LTS exact 1.20e-02
+  p1e3     smax     531  HLLC-1 9.18e-02   LTS einfeldt 7.97e-02   LTS exact 7.97e-02
+  p1e5     smax    5309  HLLC-1 9.29e-02   LTS einfeldt 8.06e-02   LTS exact 8.06e-02
+  leblanc  smax  138298  HLLC-1 9.18e-03   LTS einfeldt 8.51e-03   LTS exact 1.07e-02
+  collide  smax    3374  HLLC-1 1.43e-02   LTS einfeldt 7.91e-03   LTS exact 5.83e-03
+  contact  smax    8058  HLLC-1 2.07e-02   LTS einfeldt 8.90e-03   LTS exact 8.90e-03
+  expand   smax    1374  HLLC-1 2.50e-02   LTS einfeldt 1.01e-02   LTS exact 9.96e-03
+  nearvac  smax    1874  HLLC-1 2.78e-02   LTS einfeldt 9.18e-03   LTS exact 9.08e-03
+
+CFL 1: 100 multi-discontinuity problems, nx 200, 100 steps, initial smax dt, G 10
+  scheme              ratio    med   win  ratio_h  bad  max nu    sub
+  HLLC-1 x2           1.000  1.000  0.00    1.000    0    0.00  0.000
+  LTS einfeldt        1.230  1.277  1.00    1.318    0    1.75  0.000
+  LTS exact           1.232  1.281  1.00    1.319    0    1.71  0.000
+  (20 s)
+
+CFL 2: 100 test problems, nx 200, 100 steps, per_sample dt, G 6
+  scheme              ratio    med   win  ratio_h  bad  max nu    sub
+  HLLC-1 x4           1.000  1.000  0.00    1.000    0    0.00  0.000
+  LTS einfeldt        1.593  1.749  1.00    1.913    0    2.06  0.000
+  LTS exact           1.601  1.761  1.00    1.971    0    2.04  0.000
+
+Strong suite, CFL 2: relative L1 density error at the final time (neg = rho or p <= 0 at some step)
+  sod      smax     693  HLLC-1 1.61e-02   LTS einfeldt 8.12e-03   LTS exact 6.23e-03
+  p1e3     smax     531  HLLC-1 9.18e-02   LTS einfeldt 4.40e-02   LTS exact 4.40e-02
+  p1e5     smax    5309  HLLC-1 9.29e-02   LTS einfeldt 4.42e-02   LTS exact 4.42e-02
+  leblanc  smax  138298  HLLC-1 9.18e-03   LTS einfeldt 7.89e-03   LTS exact 9.08e-03
+  collide  smax    3374  HLLC-1 1.43e-02   LTS einfeldt 1.60e-02   LTS exact 1.48e-02
+  contact  smax    8058  HLLC-1 2.07e-02   LTS einfeldt 8.01e-03   LTS exact 8.01e-03
+  expand   smax    1374  HLLC-1 2.50e-02   LTS einfeldt 1.18e-02   LTS exact 1.08e-02
+  nearvac  smax    1874  HLLC-1 2.78e-02   LTS einfeldt 1.47e-02   LTS exact 1.03e-02
+
+CFL 2: 100 multi-discontinuity problems, nx 200, 50 steps, initial smax dt, G 10
+  scheme              ratio    med   win  ratio_h  bad  max nu    sub
+  HLLC-1 x4           1.000  1.000  0.00    1.000    0    0.00  0.000
+  LTS einfeldt        1.799  1.950  1.00    2.020    0    3.57  0.000
+  LTS exact           1.833  2.059  1.00    2.176    0    3.49  0.000
+  (12 s)
+
+CFL 4: 100 test problems, nx 200, 50 steps, per_sample dt, G 12
+  scheme              ratio    med   win  ratio_h  bad  max nu    sub
+  HLLC-1 x8           1.000  1.000  0.00    1.000    0    0.00  0.000
+  LTS einfeldt        2.675  2.373  1.00    2.988    0    5.43  0.000
+  LTS exact           2.792  2.851  1.00    3.777    0    5.64  0.000
+
+Strong suite, CFL 4: relative L1 density error at the final time (neg = rho or p <= 0 at some step)
+  sod      smax     693  HLLC-1 1.62e-02   LTS einfeldt 1.06e-02   LTS exact 4.99e-03
+  p1e3     smax     531  HLLC-1 9.22e-02   LTS einfeldt 3.31e-02   LTS exact 3.36e-02
+  p1e5     smax    5309  HLLC-1 9.33e-02   LTS einfeldt 3.32e-02   LTS exact 3.38e-02
+  leblanc  smax  138298  HLLC-1 9.21e-03   LTS einfeldt 7.07e-03   LTS exact 5.73e-03
+  collide  smax    3374  HLLC-1 1.43e-02   LTS einfeldt 3.27e-02   LTS exact 2.07e-02
+  contact  smax    8058  HLLC-1 2.10e-02   LTS einfeldt 5.62e-03   LTS exact 5.62e-03
+  expand   smax    1374  HLLC-1 2.55e-02   LTS einfeldt 1.46e-02   LTS exact 9.58e-03
+  nearvac  smax    1874  HLLC-1 2.84e-02   LTS einfeldt 1.73e-02   LTS exact 1.05e-02
+
+CFL 4: 100 multi-discontinuity problems, nx 200, 25 steps, initial smax dt, G 10
+  scheme              ratio    med   win  ratio_h  bad  max nu    sub
+  HLLC-1 x8           1.000  1.000  0.00    1.000    0    0.00  0.000
+  LTS einfeldt        2.903  2.612  1.00    2.365    0    7.38  0.000
+  LTS exact           3.202  3.386  1.00    3.102    0    7.35  0.000
+  (8 s)

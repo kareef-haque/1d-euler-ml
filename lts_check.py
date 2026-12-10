@@ -72,9 +72,9 @@ def roll(Q, G, dt, sch):
     if isinstance(sch, PairModel):
         with torch.no_grad():
             return pair_norm.rollout(sch, Q, G, dt, DX), 0.0, 0.0
-    wv.STATS.update(steps=0, sub=0)
+    wv.STATS.update(steps=0, sub=0, first=0)
     with torch.no_grad():
-        P, mx = wv.rollout(Q, G, dt, DX, speeds=sch[0], net=sch[1], recon=sch[2])
+        P, mx = wv.rollout(Q, G, dt, DX, speeds=sch[0], net=sch[1], recon=sch[2], bands=sch[3] if len(sch) > 3 else None)
     return P, mx, wv.STATS['sub'] / max(1, wv.STATS['steps'])
 
 
@@ -146,15 +146,16 @@ def strong_suite(C, nx, speeds, plot=''):
         d = from_states(pl, pr, 0.5, nx, nt, DX, C, G=G, dtype=np.float64, dt=T / nt)
         Q, ref = torch.as_tensor(d['Q']), torch.as_tensor(d['Q'][:, -1, 0, G:G + nx])
         rows = {'HLLC-1': torch.as_tensor(first_order(d['Q'], G, d['dt'], DX, 1.4, n_sub(C)))}
-        sub = {}
+        sub, first = {}, {}
         for k, sch in speeds.items():
             rows[k], _, sub[k] = roll(Q, G, torch.as_tensor(d['dt']), sch)
+            first[k] = wv.STATS['first'] / max(1, wv.STATS['steps'])
         out = []
         for k, P in rows.items():
             e = ((P[:, -1, 0] - ref).abs().sum() / ref.abs().sum()).item()
             err.setdefault(name, {})[k] = e if not bad(P).any() else float('inf')
             out.append(f'{k} ' + (f'{e:.2e}' if math.isfinite(e) else 'inf') + (' neg' if bad(P).any() else '')
-                       + (f' (sub {sub[k]:.2f})' if sub.get(k) else ''))
+                       + (f' (sub {sub[k]:.2f})' if sub.get(k) else '') + (f' (1st {first[k]:.2f})' if first.get(k) else ''))
         print(f'  {name:8s} smax {sm:7.0f}  ' + '   '.join(out))
         res[name] = (d['Q'][0, -1, :, G:G + nx], {k: P[0, -1].numpy() for k, P in rows.items()})
     if plot:
@@ -172,12 +173,15 @@ def main(argv=None):
     ap.add_argument('--data_dir', default='generated_lts')
     ap.add_argument('--skip', default='', help='random,strong,multi')
     ap.add_argument('--limiters', default='', help='classical second-order LTS rows (einfeldt): minmod,mc,superbee')
+    ap.add_argument('--bands', default='', help='exact core + second-order bands (waves.band_deposit): minmod,mc,thetas')
     ap.add_argument('--model', default='', help='WaveAttn / ReconModel checkpoint(s), comma separated')
     ap.add_argument('--plot', default='', help='strong-suite plots: <plot>_cfl<C>_rho.png, _p.png')
     a = ap.parse_args(argv)
     sp = {'LTS ' + s: (s, None, None) for s in a.speeds.split(',') if s}
     for k in (k for k in a.limiters.split(',') if k):
         sp['LTS2 ' + k] = ('einfeldt', None, rc.fixed(rc.NAMES.index(k)))
+    for k in (k for k in a.bands.split(',') if k):
+        sp['band ' + k] = ('exact', None, None, k)
     for i, path in enumerate(p for p in a.model.split(',') if p):
         m = pair_norm.load(path)
         if m is not None:

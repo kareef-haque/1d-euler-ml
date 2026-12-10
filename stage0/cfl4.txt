@@ -1,0 +1,32 @@
+model0 (wave_attn): runs_wave/cfl4_einfeldt_s0/model_final.pt
+model1 (wave_attn): runs_wave/cfl4_einfeldt_s1/model_final.pt
+model2 (wave_attn): runs_wave/cfl4_einfeldt_s2/model_final.pt
+
+CFL 4: 100 test problems, nx 200, 50 steps, per_sample dt, G 12
+  scheme              ratio    med   win  ratio_h  bad  max nu    sub
+  HLLC-1 x8           1.000  1.000  0.00    1.000    0    0.00  0.000
+  LTS davis           2.271  2.067  1.00    2.013    0    4.86  0.000
+  LTS einfeldt        2.675  2.373  1.00    2.988    0    5.43  0.000
+  model0              2.516  2.245  0.98    2.989    0   13.11  0.000  (waves may leave the ghost region)
+  model1              2.645  2.322  0.99    3.011    0    6.35  0.000
+  model2              2.716  2.350  1.00    3.081    0    5.53  0.000
+
+Strong suite, CFL 4: relative L1 density error at the final time (neg = rho or p <= 0 at some step)
+  sod      smax     693  HLLC-1 1.62e-02   LTS davis 1.10e-02   LTS einfeldt 1.06e-02   model0 9.40e-03   model1 1.03e-02   model2 9.92e-03
+  p1e3     smax     531  HLLC-1 9.22e-02   LTS davis 3.63e-02   LTS einfeldt 3.31e-02   model0 2.48e-02 (sub 0.08)   model1 2.43e-02   model2 2.62e-02
+  p1e5     smax    5309  HLLC-1 9.33e-02   LTS davis 3.53e-02   LTS einfeldt 3.32e-02   model0 2.38e-02 (sub 0.08)   model1 2.54e-02   model2 2.73e-02
+  leblanc  smax  138298  HLLC-1 9.21e-03   LTS davis 6.77e-03   LTS einfeldt 7.07e-03   model0 7.12e-03   model1 7.26e-03   model2 7.18e-03
+  collide  smax    3374  HLLC-1 1.43e-02   LTS davis 3.93e-02   LTS einfeldt 3.27e-02   model0 3.80e-02   model1 4.09e-02   model2 4.02e-02
+  contact  smax    8058  HLLC-1 2.10e-02   LTS davis 5.62e-03   LTS einfeldt 5.62e-03   model0 5.46e-03   model1 4.89e-03   model2 6.18e-03
+  expand   smax    1374  HLLC-1 2.55e-02   LTS davis 1.45e-02   LTS einfeldt 1.46e-02   model0 1.56e-02   model1 1.60e-02   model2 1.81e-02
+  nearvac  smax    1874  HLLC-1 2.84e-02   LTS davis 1.73e-02   LTS einfeldt 1.73e-02   model0 1.84e-02   model1 1.79e-02   model2 2.12e-02
+
+CFL 4: 100 multi-discontinuity problems, nx 200, 25 steps, initial smax dt, G 10
+  scheme              ratio    med   win  ratio_h  bad  max nu    sub
+  HLLC-1 x8           1.000  1.000  0.00    1.000    0    0.00  0.000
+  LTS davis           2.236  2.081  1.00    1.430    0    7.02  0.000
+  LTS einfeldt        2.903  2.612  1.00    2.365    0    7.38  0.000
+  model0              2.926  2.467  1.00    2.332    0   13.71  0.001  (waves may leave the ghost region)
+  model1              3.055  2.676  1.00    2.467    0    7.71  0.000
+  model2              3.081  2.597  1.00    2.475    0    8.50  0.000
+  (125 s)

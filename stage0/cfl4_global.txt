@@ -1,0 +1,7 @@
+
+CFL 4: 100 test problems, nx 200, 50 steps, global dt, G 12
+  scheme              ratio    med   win  ratio_h  bad  max nu    sub
+  HLLC-1 x8           1.000  1.000  0.00    1.000    0    0.00  0.000
+  LTS davis           1.683  1.686  1.00    1.745    0    2.90  0.000
+  LTS einfeldt        1.693  1.687  1.00    1.836    0    2.92  0.000
+  (4 s)

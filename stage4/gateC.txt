@@ -1,0 +1,132 @@
+
+CFL 0.5: 100 test problems, nx 200, 400 steps, per_sample dt, G 4
+  scheme              ratio    med   win  ratio_h  bad  max nu    sub
+  HLLC-1 x1           1.000  1.000  0.00    1.000    0    0.00  0.000
+  LTS einfeldt        0.997  1.000  0.21    0.995    0    0.51  0.000
+  LTS exact           0.997  1.000  0.37    0.995    0    0.51  0.000
+  LTS2 minmod         3.276  3.628  1.00    3.113    0    0.54  0.000
+  LTS2 mc             0.424  0.444  0.31    3.624    0    0.72  0.000
+  band minmod         2.741  2.808  1.00    2.516    0    0.51  0.000
+  band mc             4.459  4.607  1.00    3.931    0    0.51  0.000
+  band thetas         4.623  4.763  1.00    4.067    0    0.51  0.000
+
+Strong suite, CFL 0.5: relative L1 density error at the final time (neg = rho or p <= 0 at some step)
+  sod      smax     693  HLLC-1 1.61e-02   LTS einfeldt 1.61e-02   LTS exact 1.54e-02   LTS2 minmod 4.50e-03   LTS2 mc 5.09e-03   band minmod 5.94e-03   band mc 4.04e-03   band thetas 4.00e-03
+  p1e3     smax     531  HLLC-1 9.18e-02   LTS einfeldt 9.20e-02   LTS exact 9.20e-02   LTS2 minmod 4.97e-02   LTS2 mc 4.43e-02   band minmod 5.47e-02   band mc 5.20e-02 (1st 0.27)   band thetas 5.20e-02 (1st 0.23)
+  p1e5     smax    5309  HLLC-1 9.29e-02   LTS einfeldt 9.31e-02   LTS exact 9.31e-02   LTS2 minmod 5.03e-02   LTS2 mc 4.55e-02   band minmod 5.52e-02   band mc 8.99e-02 (1st 0.92)   band thetas 5.22e-02 (1st 0.23)
+  leblanc  smax  138298  HLLC-1 9.18e-03   LTS einfeldt 9.18e-03   LTS exact 1.15e-02   LTS2 minmod 4.69e-03   LTS2 mc 4.24e-03   band minmod 4.70e-03   band mc 1.14e-02 (1st 0.97)   band thetas 7.17e-03 (1st 0.39)
+  collide  smax    3374  HLLC-1 1.43e-02   LTS einfeldt 8.42e-03   LTS exact 6.92e-03   LTS2 minmod 5.19e-03   LTS2 mc 5.08e-03   band minmod 4.98e-03 (1st 0.46)   band mc 4.74e-03 (1st 0.48)   band thetas 4.99e-03 (1st 0.48)
+  contact  smax    8058  HLLC-1 2.07e-02   LTS einfeldt 2.07e-02   LTS exact 2.07e-02   LTS2 minmod 2.52e-03   LTS2 mc 9.43e-04   band minmod 9.08e-03   band mc 4.96e-03   band thetas 4.74e-03
+  expand   smax    1374  HLLC-1 2.50e-02   LTS einfeldt 2.50e-02   LTS exact 2.72e-02   LTS2 minmod 1.20e-02   LTS2 mc 4.32e-02   band minmod 1.12e-02   band mc 7.46e-03   band thetas 7.54e-03
+  nearvac  smax    1874  HLLC-1 2.78e-02   LTS einfeldt 2.78e-02   LTS exact 2.96e-02   LTS2 minmod 1.37e-02   LTS2 mc 4.12e-02   band minmod 1.28e-02   band mc 8.60e-03   band thetas 9.96e-03
+
+CFL 0.5: 100 multi-discontinuity problems, nx 200, 200 steps, initial smax dt, G 10
+  scheme              ratio    med   win  ratio_h  bad  max nu    sub
+  HLLC-1 x1           1.000  1.000  0.00    1.000    0    0.00  0.000
+  LTS einfeldt        0.998  1.000  0.38    0.998    0    0.84  0.000
+  LTS exact           0.998  1.000  0.49    0.997    0    0.84  0.000
+  LTS2 minmod         3.083  3.435  1.00    2.650    0    0.91  0.000
+  LTS2 mc             2.225  2.029  0.73    3.149    0    0.96  0.000
+  band minmod         2.591  2.759  1.00    2.277    0    0.84  0.000
+  band mc             4.245  4.599  1.00    3.508    0    0.85  0.000
+  band thetas         4.453  4.814  1.00    3.680    0    0.87  0.000
+  (213 s)
+
+CFL 1: 100 test problems, nx 200, 200 steps, per_sample dt, G 4
+  scheme              ratio    med   win  ratio_h  bad  max nu    sub
+  HLLC-1 x2           1.000  1.000  0.00    1.000    0    0.00  0.000
+  LTS einfeldt        1.182  1.254  1.00    1.284    0    1.01  0.000
+  LTS exact           1.182  1.272  1.00    1.284    0    1.01  0.000
+  LTS2 minmod         4.407  4.654  1.00    4.156    0    1.08  0.000
+  LTS2 mc             5.615  6.481  0.93    5.747    0    1.12  0.000
+  band minmod         3.106  3.394  1.00    3.066    0    1.01  0.000
+  band mc             4.971  5.359  1.00    4.611    0    1.01  0.000
+  band thetas         5.147  5.539  1.00    4.751    0    1.02  0.000
+
+Strong suite, CFL 1: relative L1 density error at the final time (neg = rho or p <= 0 at some step)
+  sod      smax     693  HLLC-1 1.61e-02   LTS einfeldt 1.28e-02   LTS exact 1.20e-02   LTS2 minmod 4.19e-03   LTS2 mc 9.56e-03   band minmod 4.76e-03   band mc 3.24e-03   band thetas 3.21e-03
+  p1e3     smax     531  HLLC-1 9.18e-02   LTS einfeldt 7.97e-02   LTS exact 7.97e-02   LTS2 minmod 3.53e-02   LTS2 mc 3.50e-02   band minmod 4.76e-02   band mc 5.46e-02 (1st 0.42)   band thetas 5.25e-02 (1st 0.30)
+  p1e5     smax    5309  HLLC-1 9.29e-02   LTS einfeldt 8.06e-02   LTS exact 8.06e-02   LTS2 minmod 3.57e-02   LTS2 mc 3.51e-02   band minmod 4.80e-02   band mc 8.05e-02 (1st 0.96)   band thetas 5.59e-02 (1st 0.34)
+  leblanc  smax  138298  HLLC-1 9.18e-03   LTS einfeldt 8.51e-03   LTS exact 1.07e-02   LTS2 minmod 4.45e-03   LTS2 mc 4.36e-03   band minmod 4.37e-03   band mc 6.92e-03 (1st 0.46)   band thetas 3.00e-03
+  collide  smax    3374  HLLC-1 1.43e-02   LTS einfeldt 7.91e-03   LTS exact 5.83e-03   LTS2 minmod 3.61e-03   LTS2 mc 3.59e-03   band minmod 5.06e-03 (1st 0.20)   band mc 3.81e-03 (1st 0.24)   band thetas 6.75e-03 (1st 0.24)
+  contact  smax    8058  HLLC-1 2.07e-02   LTS einfeldt 8.90e-03   LTS exact 8.90e-03   LTS2 minmod 3.85e-03   LTS2 mc 1.85e-03   band minmod 4.51e-03   band mc 2.78e-03   band thetas 2.66e-03
+  expand   smax    1374  HLLC-1 2.50e-02   LTS einfeldt 1.01e-02   LTS exact 9.96e-03   LTS2 minmod 1.24e-02   LTS2 mc 8.47e-03   band minmod 4.61e-03   band mc 2.42e-03   band thetas 3.15e-03
+  nearvac  smax    1874  HLLC-1 2.78e-02   LTS einfeldt 9.18e-03   LTS exact 9.08e-03   LTS2 minmod 1.12e-02   LTS2 mc 1.45e-02   band minmod 4.69e-03   band mc 2.90e-03 (1st 0.02)   band thetas 3.25e-03 (1st 0.02)
+
+CFL 1: 100 multi-discontinuity problems, nx 200, 100 steps, initial smax dt, G 10
+  scheme              ratio    med   win  ratio_h  bad  max nu    sub
+  HLLC-1 x2           1.000  1.000  0.00    1.000    0    0.00  0.000
+  LTS einfeldt        1.230  1.277  1.00    1.318    0    1.75  0.000
+  LTS exact           1.232  1.281  1.00    1.319    0    1.71  0.000
+  LTS2 minmod         4.283  4.930  1.00    3.555    0    1.85  0.000
+  LTS2 mc             5.451  6.004  1.00    4.688    0    1.85  0.000
+  band minmod         3.051  3.456  1.00    2.869    0    1.72  0.000
+  band mc             4.857  5.490  1.00    4.239    0    1.73  0.000
+  band thetas         5.101  5.742  1.00    4.426    0    1.75  0.000
+  (110 s)
+
+CFL 2: 100 test problems, nx 200, 100 steps, per_sample dt, G 6
+  scheme              ratio    med   win  ratio_h  bad  max nu    sub
+  HLLC-1 x4           1.000  1.000  0.00    1.000    0    0.00  0.000
+  LTS einfeldt        1.593  1.749  1.00    1.913    0    2.06  0.000
+  LTS exact           1.601  1.761  1.00    1.971    0    2.04  0.000
+  LTS2 minmod         7.958  8.430  1.00    6.392    0    2.23  0.000
+  LTS2 mc            12.786 12.280  1.00    8.173    0    2.35  0.000
+  band minmod         3.913  4.145  1.00    4.254    0    2.05  0.000
+  band mc             6.041  6.486  1.00    5.952    0    2.05  0.000
+  band thetas         6.249  6.647  1.00    6.087    0    2.06  0.000
+
+Strong suite, CFL 2: relative L1 density error at the final time (neg = rho or p <= 0 at some step)
+  sod      smax     693  HLLC-1 1.61e-02   LTS einfeldt 8.12e-03   LTS exact 6.23e-03   LTS2 minmod 3.92e-03   LTS2 mc 3.88e-03   band minmod 2.67e-03   band mc 1.70e-03   band thetas 1.67e-03
+  p1e3     smax     531  HLLC-1 9.18e-02   LTS einfeldt 4.40e-02   LTS exact 4.40e-02   LTS2 minmod 2.60e-02   LTS2 mc 2.14e-02   band minmod 3.08e-02 (1st 0.12)   band mc 2.52e-02 (1st 0.08)   band thetas 2.43e-02 (1st 0.08)
+  p1e5     smax    5309  HLLC-1 9.29e-02   LTS einfeldt 4.42e-02   LTS exact 4.42e-02   LTS2 minmod 2.58e-02   LTS2 mc 2.26e-02   band minmod 2.99e-02 (1st 0.08)   band mc 2.68e-02 (1st 0.16)   band thetas 2.17e-02
+  leblanc  smax  138298  HLLC-1 9.18e-03   LTS einfeldt 7.89e-03   LTS exact 9.08e-03   LTS2 minmod 4.85e-03   LTS2 mc 7.75e-03   band minmod 4.02e-03 (1st 0.08)   band mc 3.02e-03 (1st 0.12)   band thetas 3.01e-03 (1st 0.08)
+  collide  smax    3374  HLLC-1 1.43e-02   LTS einfeldt 1.60e-02   LTS exact 1.48e-02   LTS2 minmod 1.92e-02   LTS2 mc 1.42e-02   band minmod 1.50e-02   band mc 1.53e-02   band thetas 1.51e-02
+  contact  smax    8058  HLLC-1 2.07e-02   LTS einfeldt 8.01e-03   LTS exact 8.01e-03   LTS2 minmod 2.89e-03   LTS2 mc 1.18e-03   band minmod 4.17e-03   band mc 2.61e-03   band thetas 2.48e-03
+  expand   smax    1374  HLLC-1 2.50e-02   LTS einfeldt 1.18e-02   LTS exact 1.08e-02   LTS2 minmod 1.15e-02   LTS2 mc 1.58e-02   band minmod 4.54e-03   band mc 2.58e-03   band thetas 2.75e-03
+  nearvac  smax    1874  HLLC-1 2.78e-02   LTS einfeldt 1.47e-02   LTS exact 1.03e-02   LTS2 minmod 1.10e-02   LTS2 mc 1.32e-02   band minmod 5.12e-03   band mc 2.87e-03   band thetas 3.71e-03 (1st 0.04)
+
+CFL 2: 100 multi-discontinuity problems, nx 200, 50 steps, initial smax dt, G 10
+  scheme              ratio    med   win  ratio_h  bad  max nu    sub
+  HLLC-1 x4           1.000  1.000  0.00    1.000    0    0.00  0.000
+  LTS einfeldt        1.799  1.950  1.00    2.020    0    3.57  0.000
+  LTS exact           1.833  2.059  1.00    2.176    0    3.49  0.000
+  LTS2 minmod         6.883  7.987  1.00    4.950    0    3.62  0.000
+  LTS2 mc             9.016 12.564  1.00    5.753    0    3.63  0.000
+  band minmod         4.179  4.785  1.00    4.256    0    3.49  0.000
+  band mc             6.252  7.387  1.00    5.716    0    3.49  0.000
+  band thetas         6.565  7.460  1.00    5.941    0    3.51  0.000
+  (63 s)
+
+CFL 4: 100 test problems, nx 200, 50 steps, per_sample dt, G 12
+  scheme              ratio    med   win  ratio_h  bad  max nu    sub
+  HLLC-1 x8           1.000  1.000  0.00    1.000    0    0.00  0.000
+  LTS einfeldt        2.675  2.373  1.00    2.988    0    5.43  0.000
+  LTS exact           2.792  2.851  1.00    3.777    0    5.64  0.000
+  LTS2 minmod         9.198  7.987  1.00    5.048    0    6.14  0.000
+  LTS2 mc            10.894  8.534  1.00    4.962    0    5.74  0.000
+  band minmod         6.184  6.548  1.00    6.552    0    5.65  0.000
+  band mc             8.744  9.076  1.00    7.681    0    5.65  0.000
+  band thetas         5.439  8.962  1.00    3.306    0   14.79  0.000  (waves may leave the ghost region)
+
+Strong suite, CFL 4: relative L1 density error at the final time (neg = rho or p <= 0 at some step)
+  sod      smax     693  HLLC-1 1.62e-02   LTS einfeldt 1.06e-02   LTS exact 4.99e-03   LTS2 minmod 9.08e-03   LTS2 mc 8.64e-03   band minmod 2.04e-03   band mc 1.42e-03   band thetas 1.27e-03
+  p1e3     smax     531  HLLC-1 9.22e-02   LTS einfeldt 3.31e-02   LTS exact 3.36e-02   LTS2 minmod 1.70e-02   LTS2 mc 1.98e-02   band minmod 2.37e-02   band mc 2.13e-02 (1st 0.08)   band thetas 1.90e-02
+  p1e5     smax    5309  HLLC-1 9.33e-02   LTS einfeldt 3.32e-02   LTS exact 3.38e-02   LTS2 minmod 1.61e-02   LTS2 mc 1.92e-02   band minmod 2.52e-02 (1st 0.15)   band mc 2.13e-02 (1st 0.08)   band thetas 2.08e-02 (1st 0.08)
+  leblanc  smax  138298  HLLC-1 9.21e-03   LTS einfeldt 7.07e-03   LTS exact 5.73e-03   LTS2 minmod 5.02e-03   LTS2 mc 5.69e-03   band minmod 2.09e-03   band mc 1.15e-03   band thetas 1.40e-03
+  collide  smax    3374  HLLC-1 1.43e-02   LTS einfeldt 3.27e-02   LTS exact 2.07e-02   LTS2 minmod 3.46e-02   LTS2 mc 3.40e-02   band minmod 2.67e-02   band mc 2.72e-02   band thetas 2.85e-02
+  contact  smax    8058  HLLC-1 2.10e-02   LTS einfeldt 5.62e-03   LTS exact 5.62e-03   LTS2 minmod 2.15e-03   LTS2 mc 1.03e-03   band minmod 3.17e-03   band mc 2.14e-03   band thetas 2.00e-03
+  expand   smax    1374  HLLC-1 2.55e-02   LTS einfeldt 1.46e-02   LTS exact 9.58e-03   LTS2 minmod 1.51e-02   LTS2 mc 1.75e-02   band minmod 3.46e-03   band mc 2.11e-03   band thetas 2.53e-03
+  nearvac  smax    1874  HLLC-1 2.84e-02   LTS einfeldt 1.73e-02   LTS exact 1.05e-02   LTS2 minmod 1.33e-02 (sub 0.08)   LTS2 mc 1.74e-02   band minmod 4.20e-03   band mc 3.04e-03   band thetas 3.40e-03
+
+CFL 4: 100 multi-discontinuity problems, nx 200, 25 steps, initial smax dt, G 10
+  scheme              ratio    med   win  ratio_h  bad  max nu    sub
+  HLLC-1 x8           1.000  1.000  0.00    1.000    0    0.00  0.000
+  LTS einfeldt        2.903  2.612  1.00    2.365    0    7.38  0.000
+  LTS exact           3.202  3.386  1.00    3.102    0    7.35  0.000
+  LTS2 minmod         5.195  5.614  1.00    2.485    0   10.21  0.001  (waves may leave the ghost region)
+  LTS2 mc             4.854  5.538  0.99    2.529    0   10.48  0.001  (waves may leave the ghost region)
+  band minmod         5.737  6.470  1.00    3.927    0    7.37  0.000
+  band mc             6.773  8.361  1.00    4.003    0    8.21  0.000
+  band thetas         6.230  8.249  0.99    3.738    0    9.40  0.000  (waves may leave the ghost region)
+  (39 s)

@@ -1,0 +1,21 @@
+density wave, 2000 cells, t = 2: L2 density error (paper Table 4, LTS-WA2 minmod / Theta_s:
+  CFL 1 1.71e-5 / 7.6e-7, CFL 4 3.38e-6 / 4.29e-7, CFL 10 1.39e-6 / 1.85e-7)
+  CFL 1: first 7.93e-04   minmod 1.08e-05   mc 9.88e-07   thetas 7.14e-07
+  CFL 4: first 1.63e-04   minmod 2.78e-06   mc 5.08e-07   thetas 4.44e-07
+  CFL 10: first 6.83e-05   minmod 1.31e-06   mc 2.81e-07   thetas 2.07e-07
+
+density wave convergence at CFL 4.5, t = 2 (L2 error, order):
+  first   1.09e-02  3.12e-03 (1.81)  1.57e-03 (0.99)  6.06e-04 (1.37)  3.03e-04 (1.00)
+  minmod  3.68e-03  7.11e-04 (2.37)  2.32e-04 (1.62)  5.95e-05 (1.96)  1.93e-05 (1.62)
+  thetas  1.28e-03  2.38e-04 (2.42)  8.11e-05 (1.55)  2.01e-05 (2.02)  5.53e-06 (1.86)
+
+nonlinear acoustic pulse (u = 2 (c - 1) / (g - 1) simple wave), self-convergence at CFL 4, t = 0.1:
+  first   diffs 6.59e-05  5.89e-05  2.17e-05   orders 0.16 1.44
+  minmod  diffs 5.01e-05  1.74e-05  3.92e-06   orders 1.53 2.15
+  thetas  diffs 5.82e-05  1.16e-05  3.01e-06   orders 2.32 1.95
+
+Sod, 2000 cells, t = 0.2: L2 density error vs exact (paper Table 3, minmod / Theta_s:
+  CFL 1 3.98e-3 / 3.04e-3, CFL 4 3.17e-3 / 2.67e-3, CFL 10 2.60e-3 / 2.25e-3; their L2 norm is unstated)
+  CFL 1: first 5.36e-03   minmod 3.22e-03   thetas 2.53e-03
+  CFL 4: first 3.41e-03   minmod 2.38e-03   thetas 2.08e-03
+  CFL 10: first 3.66e-03   minmod 3.29e-03   thetas 3.17e-03

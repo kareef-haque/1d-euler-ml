@@ -21,8 +21,8 @@ runs
 eval_out
 ablation_screen
 CLAUDE.md
-figures/*.pdf
 pics
 runs_wave
 scalar_transport/out_*
 cfl4_suite_s0
+figures
