@@ -1,0 +1,129 @@
+\documentclass[tikz,border=8pt]{standalone}
+\usepackage{amsmath,amssymb}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.pathreplacing}
+
+\definecolor{cU}{RGB}{31,119,180}
+\definecolor{cL}{RGB}{214,96,39}
+\definecolor{cN}{RGB}{120,80,160}
+\definecolor{cH}{RGB}{90,90,90}
+\definecolor{cG}{RGB}{26,133,131}
+
+\tikzset{
+  box/.style={draw, rounded corners=2pt, thick, align=center, inner sep=4pt, font=\small},
+  nbox/.style={box, draw=cN, fill=cN!8, minimum height=1.3cm},
+  arr/.style={-{Stealth[length=2.2mm]}, thick},
+  ttl/.style={anchor=west, font=\bfseries},
+  lab/.style={font=\scriptsize},
+  note/.style={anchor=north west, align=left, font=\small, text width=6.4cm},
+}
+
+\begin{document}
+\begin{tikzpicture}
+
+% =====================================================================
+% 1. DG representation
+% =====================================================================
+\node[ttl] at (-0.3,3.0) {1.\ Each cell holds a polynomial, not a single number};
+\def\w{2.4}
+\draw[cH] (-0.2,0) -- (4*\w+0.2,0);
+\foreach \k in {0,...,4} \draw[cH, dashed] ({\k*\w},-0.1) -- ({\k*\w},2.4);
+\foreach \k/\a/\b/\n in {0/2.05/1.75/{i-1},1/1.65/1.25/i,2/0.85/0.6/{i+1},3/0.6/0.5/{i+2}} {
+  \draw[cU, very thick] ({\k*\w},\a) -- ({(\k+1)*\w},\b);
+  \draw[cU, densely dotted] ({\k*\w},{0.5*(\a+\b)}) -- ({(\k+1)*\w},{0.5*(\a+\b)});
+  \node[lab] at ({(\k+0.5)*\w},-0.3) {cell $\n$};
+}
+% traces at the edge i+1/2
+\fill[cL] (2*\w,1.25) circle (2.2pt) node[left=2pt, lab, text=cL] {$u^-$};
+\fill[cL] (2*\w,0.85) circle (2.2pt) node[right=2pt, lab, text=cL] {$u^+$};
+\draw[cL, thick, decorate, decoration={brace, amplitude=3pt, mirror}] (2*\w+0.62,0.85) -- (2*\w+0.62,1.25)
+  node[midway, right=3pt, lab, text=cL] {jump};
+\node[lab] at (2*\w,2.65) {edge $x_{i+1/2}$};
+\node[lab, cU] at (1.5*\w,2.15) {slope};
+\node[lab, cU] at (1.5*\w,1.1) {mean};
+
+\node[note] at (10.2,2.7) {
+  $u_h(\xi)=\sum_{k=0}^{p} U^{k}\,\phi_k(\xi)$, Legendre basis on $\xi\in[-\tfrac12,\tfrac12]$\\[2pt]
+  P1: 2 numbers per variable (mean, slope); P2 adds curvature. 3 variables $(\rho,\rho u,E)$.\\[2pt]
+  Neighbouring polynomials disagree at the edge: two values $u^-$, $u^+$. The scheme needs one flux $\hat F(u^-,u^+)$ there.};
+
+% =====================================================================
+% 2. Edge flux
+% =====================================================================
+\node[ttl] at (-0.3,-1.3) {2.\ Edge flux: exact physics + learned dissipation};
+\node[font=\large] (F) at (5.0,-2.4)
+  {$\hat F_{i+1/2} \;=\; \tfrac12\big[f(u^-)+f(u^+)\big] \;-\; \tfrac12\, D\,(u^+-u^-)$};
+\draw[cG, thick, decorate, decoration={brace, amplitude=4pt, mirror}] ($(F.south west)+(1.55,0.1)$) -- ($(F.south west)+(4.85,0.1)$)
+  node[midway, below=5pt, lab, text=cG, align=center] {central flux\\(exact Euler flux $f$, fixed)};
+\draw[cN, thick, decorate, decoration={brace, amplitude=4pt, mirror}] ($(F.south west)+(5.25,0.1)$) -- ($(F.south east)+(-0.05,0.1)$)
+  node[midway, below=5pt, lab, text=cN, align=center] {dissipation on the jump\\(only $D$ is learned)};
+
+\node[box, draw=cN, anchor=north west, text width=4.2cm, align=left] (sc) at (0.0,-3.75)
+  {\textbf{scalar}: $D=\lambda_{\max}\, s\, I$\\[1pt] one knob $s$ per edge\\ $s=1$: Rusanov, $s=0$: central};
+\node[box, draw=cN, anchor=north west, text width=5.6cm, align=left] (ch) at (4.85,-3.75)
+  {\textbf{char}: $D=R\,\mathrm{diag}(\lambda_{\max}s_k)\,R^{-1}$\\[1pt]
+   jump split into waves $u{-}c,\ u,\ u{+}c$\\ one knob per wave};
+\node[note, text width=5.6cm] at (11.1,-3.75) {
+  $\lambda_{\max}=\max(|u|+c)$ of the two traces.\\[2pt]
+  If $u^-=u^+=u$: $\hat F=f(u)$ for any $s$ (consistent).\\[2pt]
+  Cells $i$ and $i{+}1$ use the same $\hat F$ (conservative).\\[2pt]
+  $s\in[s_{\min},2]$, $s_{\min}=0$ in the runs.};
+
+\begin{scope}[yshift=-1.0cm]
+% =====================================================================
+% 3. Network
+% =====================================================================
+\node[ttl] at (-0.3,-6.1) {3.\ The network: a tiny per-edge CNN that outputs the knob(s) $s$};
+\node[nbox, text width=2.6cm] (n0) at (1.4,-7.4) {cells $i$, $i{+}1$\\all modes $/QS$\\{\scriptsize $2\times3\times(p{+}1)$ numbers}};
+\node[nbox, text width=2.1cm, right=0.45cm of n0] (n1) {conv, kernel 2\\$6\to16$, ELU\\{\scriptsize (spans the edge)}};
+\node[nbox, text width=2.1cm, right=0.45cm of n1] (n2) {$3\times$ [$1{\times}1$ conv\\$16\to16$, ELU]};
+\node[nbox, text width=1.9cm, right=0.45cm of n2] (n3) {$1{\times}1$ conv\\$16\to1$ or $3$};
+\node[nbox, text width=2.0cm, right=0.45cm of n3] (n4) {$s=2\,\sigma(\cdot)$\\{\scriptsize bounded in $[0,2]$}};
+\foreach \a/\b in {n0/n1,n1/n2,n2/n3,n3/n4} \draw[arr, cN] (\a) -- (\b);
+\draw[arr, cN, rounded corners=4pt] (n4.north) |- ($(ch.south)+(1.0,-1.15)$) node[pos=0.3, right, lab, text=cN] {$s$ (or $s_1,s_2,s_3$) at every edge}
+  -- ($(ch.south)+(1.0,0)$);
+\node[lab, align=left, anchor=north west, text=cH] at (0.1,-8.2)
+  {Same weights at every edge (convolution). About $1.0$k parameters (P1). Last layer zero-initialised: starts as Rusanov ($s=1$).\\
+   It does not output a flux or a state: only how much to damp each jump.};
+
+% =====================================================================
+% 4. Cell update and time step
+% =====================================================================
+\node[ttl] at (-0.3,-9.3) {4.\ Update every coefficient of every cell};
+\node[font=\normalsize] (R) at (6.8,-10.3)
+  {$\displaystyle \frac{dU_i^{k}}{dt}=\frac1h\Big[\int_{-1/2}^{1/2} f(u_h)\,\phi_k'(\xi)\,d\xi
+     \;-\;\phi_k(\tfrac12)\,\hat F_{i+1/2}+\phi_k(-\tfrac12)\,\hat F_{i-1/2}\Big]$};
+\draw[cG, thick, decorate, decoration={brace, amplitude=4pt, mirror}] ($(R.south west)+(2.2,0.15)$) -- ($(R.south west)+(5.0,0.15)$)
+  node[midway, below=5pt, lab, text=cG, align=center] {volume term: exact $f$,\\Gauss quadrature};
+\draw[cN, thick, decorate, decoration={brace, amplitude=4pt, mirror}] ($(R.south west)+(5.3,0.15)$) -- ($(R.south east)+(-0.35,0.15)$)
+  node[midway, below=5pt, lab, text=cN, align=center] {edge terms: learned flux};
+
+\node[box] (u0) at (0.4,-12.3) {$U^n$};
+\node[box, right=0.4cm of u0] (s1) {RK stage 1};
+\node[box, fill=cL!12, draw=cL, right=0.3cm of s1] (l1) {limit};
+\node[box, right=0.3cm of l1] (s2) {RK stage 2};
+\node[box, fill=cL!12, draw=cL, right=0.3cm of s2] (l2) {limit};
+\node[box, right=0.3cm of l2] (s3) {RK stage 3};
+\node[box, fill=cL!12, draw=cL, right=0.3cm of s3] (l3) {limit};
+\node[box, right=0.4cm of l3] (u1) {$U^{n+1}$};
+\foreach \a/\b in {u0/s1,s1/l1,l1/s2,s2/l2,l2/s3,s3/l3,l3/u1} \draw[arr] (\a) -- (\b);
+\node[lab, align=left, anchor=north west, text width=14.2cm] at (0.1,-12.85)
+  {SSP-RK3, CFL $0.9/(2p{+}1)$. \textcolor{cL}{limit} = TVB-minmod in characteristic variables (flattens slopes near shocks)
+   + Zhang--Shu positivity ($\rho,p>0$). Both are classical, not learned.};
+
+% =====================================================================
+% 5. Training
+% =====================================================================
+\node[ttl] at (-0.3,-13.9) {5.\ Training: differentiate through the whole solver};
+\node[box, text width=3.3cm] (t0) at (1.6,-15.1) {random Riemann problem\\{\scriptsize exact solver, SI ranges}};
+\node[box, text width=3.1cm, right=0.5cm of t0] (t1) {project exact solution on the DG basis at $t_0,\dots,t_n$};
+\node[box, text width=3.0cm, right=0.5cm of t1] (t2) {roll out $n$ steps from $U_{\text{exact}}(t_0)$, exact ghost cells};
+\node[box, text width=3.3cm, right=0.5cm of t2] (t3) {loss $=$ mean$\big((U_{\text{pred}}-U_{\text{exact}})/QS\big)^2$ over all modes, steps};
+\foreach \a/\b in {t0/t1,t1/t2,t2/t3} \draw[arr] (\a) -- (\b);
+\draw[arr, cN, dashed, rounded corners=4pt] (t3.east) -- ++(0.5,0) |- (n4.east)
+  node[pos=0.25, right, lab, text=cN, align=left] {backprop through\\limiters, RK3, flux\\$\to$ network weights\\(Adam)};
+\node[lab, anchor=north west, text=cH] at (0.1,-16.55)
+  {Curriculum: rollouts of 10 / 25 / 50 steps on 20 / 50 / 100 cells. The network only ever changes $D$; everything else is a standard DG solver.};
+
+\end{scope}
+\end{tikzpicture}
+\end{document}

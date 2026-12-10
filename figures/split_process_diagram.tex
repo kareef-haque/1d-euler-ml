@@ -1,0 +1,134 @@
+\documentclass[tikz,border=8pt]{standalone}
+\usepackage{amsmath,amssymb}
+\usetikzlibrary{arrows.meta,positioning,calc}
+
+\definecolor{cA}{RGB}{214,96,39}
+\definecolor{cP}{RGB}{26,133,131}
+\definecolor{cD}{RGB}{120,80,160}
+\definecolor{cH}{RGB}{90,90,90}
+\definecolor{cF}{RGB}{31,119,180}
+
+\tikzset{
+  g/.style={draw, minimum width=0.95cm, minimum height=0.5cm, inner sep=0pt, font=\scriptsize},
+  cell/.style={draw, minimum width=1.1cm, minimum height=0.6cm, inner sep=0pt, font=\scriptsize},
+  box/.style={draw, rounded corners=2pt, thick, align=center, inner sep=5pt, font=\small},
+  arr/.style={-{Stealth[length=2.2mm]}, thick},
+  ttl/.style={anchor=west, font=\bfseries},
+  lab/.style={font=\scriptsize},
+}
+
+\begin{document}
+\begin{tikzpicture}
+
+% =====================================================================
+% 1. input + embeddings
+% =====================================================================
+\node[ttl] at (-1.2,1.3) {1.\ Input window and embeddings};
+\foreach \d/\u/\p [count=\n from 0] in {-2/180/1.00,-1/220/1.00,0/250/0.95,1/300/0.60,2/330/0.40} {
+  \node[cell] (c\n) at ({1.15*\n},0) {};
+  \node[lab, above=0pt] at (c\n.north) {$\ifnum\d=0 i\else i\ifnum\d>0 +\fi\d\fi$};
+  \node[lab] at ({1.15*\n},-0.7) {$u{=}\u$};
+  \node[lab] at ({1.15*\n},-1.1) {$p{=}\p$};
+  \foreach \r/\s in {0/35,1/60,2/20,3/45} {\fill[cH!\s] ({1.15*\n-0.2},{-1.55-0.18*\r}) rectangle ++(0.4,0.15);}
+}
+\draw[cF, very thick] (c2.south west) rectangle (c2.north east);
+\node[lab, anchor=east] at (-0.75,-0.7) {m/s};
+\node[lab, anchor=east] at (-0.75,-1.1) {$\times10^5$ Pa};
+\node[lab, anchor=east, text=cH, align=right] at (-0.75,-1.85) {embedding $h_j$\\(CNN on $2k{+}1$ cells)};
+
+% =====================================================================
+% 2. velocity attention
+% =====================================================================
+\node[ttl] at (6.6,1.3) {2.\ Attention averages the nearby velocities};
+\begin{scope}[shift={(9.4,0.6)}]
+  \node[lab, anchor=east] at (-0.6,0) {neighbour $d$};
+  \node[lab, anchor=east] at (-0.6,-0.6) {velocity $u_{i+d}$};
+  \node[lab, anchor=east, text=cA] at (-0.6,-1.2) {weight $a_d$ (softmax)};
+  \node[lab, anchor=east] at (-0.6,-1.8) {$a_d\,u_{i+d}$};
+  \foreach \d/\u/\a/\au [count=\n from 0] in {-2/180/0.05/9.0,-1/220/0.15/33.0,0/250/0.60/150.0,1/300/0.15/45.0,2/330/0.05/16.5} {
+    \node[lab] at (\n,0) {$\d$};
+    \node[g] at (\n,-0.6) {$\u$};
+    \node[g, fill=cA!15] at (\n,-1.2) {$\a$};
+    \node[g] at (\n,-1.8) {$\au$};
+  }
+  \node[lab, anchor=west, align=left] at (4.6,-1.2) {$q_i\cdot k_{i+d}$\\$+\,b_d$};
+  \node[box, draw=cA, anchor=north west, font=\scriptsize] at (-0.5,-2.3)
+    {$\bar u_i = \sum_d a_d u_{i+d} = 253.5$ m/s \quad shift $s = \bar u_i\,\Delta t/\Delta x = 253.5\times\tfrac{4}{1500} = 0.676$ cells};
+\end{scope}
+
+% =====================================================================
+% 3. advection fractions
+% =====================================================================
+\node[ttl] at (-1.2,-3.4) {3.\ Fractions from the shift (no network output here)};
+\begin{scope}[shift={(0.6,-4.4)}]
+  \node[lab, anchor=east] at (-0.6,0) {hop $d$};
+  \node[lab, anchor=east] at (-0.6,-0.6) {$\mathrm{hat}(s)$};
+  \node[lab, anchor=east] at (-0.6,-1.2) {$\tfrac12[\mathrm{hat}(s{-}1){+}\mathrm{hat}(s{+}1)]$};
+  \node[lab, anchor=east, text=cA] at (-0.6,-1.8) {$T_d$ ($c=0.1$)};
+  \foreach \d/\h/\w/\t [count=\n from 0] in {-1/0/0.162/0.016,0/0.324/0.338/0.325,1/0.676/0.162/0.625,2/0/0.338/0.034} {
+    \node[lab] at (\n,0) {$\d$};
+    \node[g] at (\n,-0.6) {$\h$};
+    \node[g] at (\n,-1.2) {$\w$};
+    \node[g, fill=cA!20, font=\scriptsize\bfseries] at (\n,-1.8) {$\t$};
+  }
+  \node[lab, align=left, anchor=north west] at (-2.6,-2.3)
+    {$\mathrm{hat}(s)$: linear interpolation, $1-|d-s|$\\
+     $T = (1-c)\,\mathrm{hat}(s) + \tfrac{c}{2}\,[\mathrm{hat}(s{-}1)+\mathrm{hat}(s{+}1)]$, \ $c$ learned\\
+     sum $=1.000$, \ mean hop $=\sum_d d\,T_d = 0.676 = s$ exactly};
+\end{scope}
+\begin{scope}[shift={(5.4,-5.3)}]
+  \foreach \n in {0,...,3} {\node[cell, minimum width=0.8cm] (t\n) at ({0.85*\n},0) {};}
+  \foreach \n/\v in {0/0.016,1/0.325,2/0.625,3/0.034} {\fill[cA!75] ({0.85*\n-0.18},0.35) rectangle ++(0.36,{2.2*\v});}
+  \foreach \n/\l in {0/{i\!-\!1},1/{i},2/{i\!+\!1},3/{i\!+\!2}} {\node[lab] at (t\n) {$\l$};}
+  \node[lab, align=center] at (1.3,-0.65) {whole state $(\rho,\rho u,E)$ of cell $i$\\moves with these shares};
+\end{scope}
+
+% =====================================================================
+% 4. pressure attention
+% =====================================================================
+\node[ttl] at (10.4,-3.4) {4.\ Pressure at each interface};
+\begin{scope}[shift={(11.4,-4.4)}]
+  \foreach \l/\p/\w [count=\n from 0] in {{i\!-\!1}/1.00/0.1,{i}/0.95/0.4,{i\!+\!1}/0.60/0.4,{i\!+\!2}/0.40/0.1} {
+    \node[cell, minimum width=0.95cm] (q\n) at (\n,0) {$\l$};
+    \node[lab] at (\n,-0.55) {$p{=}\p$};
+    \node[g, fill=cP!15, minimum width=0.7cm] at (\n,-1.05) {$\w$};
+  }
+  \draw[cP, very thick, dashed] (1.5,-0.4) -- (1.5,0.5);
+  \node[lab, text=cP, anchor=east] at (-0.6,-1.05) {weight $w_j$};
+  \node[lab, text=cP, anchor=south] at (1.5,0.55) {interface $i{+}\tfrac12$};
+  \node[box, draw=cP, anchor=north west, font=\scriptsize, align=left] at (-0.6,-1.45)
+    {query from $h_i, h_{i+1}$, keys from nearby $h_j$\\
+     $\bar p = \sum_j w_j p_j = 0.76\times10^5$\\
+     flux $(0,\ \bar p,\ \overline{pu})$: pushes momentum\\and energy, moves no mass};
+\end{scope}
+
+% =====================================================================
+% 5. dissipation + limiter + update
+% =====================================================================
+\node[ttl] at (-1.2,-8.6) {5.\ Dissipation, limiter, update};
+\node[box, draw=cD, anchor=north west, font=\scriptsize, align=left] at (-1.0,-9.1)
+  {\textbf{dissipation:} $\sum_{w=1}^{k}\nu_w\,(Q_{i+w}-2Q_i+Q_{i-w})$,\\
+   $\nu_w = \nu_{\rm tot}\,\pi_w \ge 0$, \ $\nu_{\rm tot}\le\tfrac12$ (e.g.\ $\nu_1{=}0.15$, $\nu_2{=}0.10$)\\
+   wide stencils damp sound-wave wiggles at CFL $>1$};
+\node[box, draw=cH, anchor=north west, font=\scriptsize, align=left, text width=5.2cm] at (6.2,-9.1)
+  {\textbf{limiter:} where pressure + dissipation would make\\
+   $\rho$ or $\rho e$ too small, scale them by $\theta\in[0,1]$\\
+   on that cell's faces (same $\theta$ for both neighbours)};
+\node[box, fill=yellow!10, anchor=north west] at (12.4,-9.1)
+  {$\displaystyle Q_i^{n+1} = \underbrace{\sum_j {\color{cA}T_{j\to i}}\,Q_j}_{\text{advection}}
+   - \frac{\Delta t}{\Delta x}\,\theta\big({\color{cP}F^p}+{\color{cD}F^d}\big)\Big|_{i-1/2}^{i+1/2}$};
+
+% =====================================================================
+% 6. training + guarantee
+% =====================================================================
+\node[box, draw=cF, anchor=north west, text width=20.6cm, font=\scriptsize, align=left] at (-1.0,-11.0)
+  {\textbf{What is learned:} the encoder, $W_q$, $W_k$ and the per-hop bias (velocity weights $a$), the interface query and bias
+   (pressure weights $w$), the spread $c$ and the dissipation $\nu_{\rm tot},\pi_w$. Training rolls the scheme forward up to 25 steps,
+   compares with exact cell averages and backpropagates through all of it.\\[2pt]
+   \textbf{What is guaranteed:} the network only chooses \emph{weights for averaging real velocities and pressures}. In uniform flow every
+   average equals the local value, so the flux is exactly $u(\rho,\rho u,E)+(0,p,pu)+0=f(Q)$: consistent, RH residual $0$,
+   mass conserved, $\rho\ge0$ from advection.\\[2pt]
+   \textcolor{cH}{Numbers illustrative (5 cells shown; runs use $k=5$), arithmetic exact; $\Delta t/\Delta x = C/1500$ with $C=4$.}};
+
+\end{tikzpicture}
+\end{document}

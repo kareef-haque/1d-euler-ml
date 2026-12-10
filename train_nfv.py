@@ -81,8 +81,11 @@ def parse(argv=None):
 def get_set(args, split, n, nx, nt, dt_mode='per_sample'):
     G = max(3, args.a // 2)
     path = os.path.join(args.data_dir, fname(split, nx, nt, dt_mode, args.cfl))
-    if os.path.exists(path) and load_set(path)['G'] < G:
-        path = path[:-4] + f'_g{G}.npz'
+    if os.path.exists(path):
+        with np.load(path) as f:
+            small = int(f['G']) < G
+        if small:
+            path = path[:-4] + f'_g{G}.npz'
     if os.path.exists(path):
         d = load_set(path)
         if (d['Q'].shape[0] < n or d['G'] < args.a // 2 or abs(d['dx'] - args.dx) > 1e-15
@@ -105,7 +108,6 @@ def attempt(args, dev, out, k, ed, Pbase):
     qs = torch.as_tensor(scaling.QS, dtype=torch.float32, device=dev).view(1, 1, 3, 1)
     sched = parse_schedule(args.schedule)
     step, best, t0 = 0, float('inf'), time.time()
-    logf = open(os.path.join(out, 'log.jsonl'), 'a')
 
     def save(name, **kw):
         model.cpu().save(os.path.join(out, name), gamma=1.4, cfl=args.cfl, dx=args.dx, dt_mode=args.dt_mode,
@@ -147,8 +149,8 @@ def attempt(args, dev, out, k, ed, Pbase):
                            gradnorm=gn,
                            cons={k: v.tolist() for k, v in c.items()},
                            sec=round(time.time() - t0, 1), **r)
-                logf.write(json.dumps(rec) + '\n')
-                logf.flush()
+                with open(os.path.join(out, 'log.jsonl'), 'a') as f:
+                    f.write(json.dumps(rec) + '\n')
                 print(f"[{si}] step {step:6d} loss={rec['loss']:.3e} fit={rec['fit']:.3e} pen={pen:.3e} (data {pen_data:.3e}) gn={gn:.2e} | L2={r['l2']:.3e} "
                       f"(base {r['base_l2']:.3e}) win={100 * r['win']:.0f}% div={r['n_div']} | "
                       f"h={nt}: L2={r['l2h']:.3e} (base {r['base_l2h']:.3e}) win={100 * r['winh']:.0f}%")
@@ -157,7 +159,6 @@ def attempt(args, dev, out, k, ed, Pbase):
                     best = r['l2']
                     save('model_best.pt', stage=si)
     save('model_final.pt', stage=len(sched) - 1)
-    logf.close()
     return model
 
 

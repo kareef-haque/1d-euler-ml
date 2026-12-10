@@ -1,0 +1,137 @@
+\documentclass[tikz,border=8pt]{standalone}
+\usepackage{amsmath,amssymb}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.pathreplacing}
+
+\definecolor{cT}{RGB}{214,96,39}
+\definecolor{cF}{RGB}{31,119,180}
+\definecolor{cN}{RGB}{90,90,90}
+\definecolor{cW}{RGB}{120,80,160}
+
+\tikzset{
+  g/.style={draw, minimum width=0.62cm, minimum height=0.5cm, inner sep=0pt, font=\scriptsize},
+  box/.style={draw, rounded corners=2pt, thick, align=center, inner sep=5pt, font=\small},
+  arr/.style={-{Stealth[length=2.4mm]}, thick},
+  ttl/.style={anchor=west, font=\bfseries},
+  lab/.style={font=\scriptsize},
+  neu/.style={draw, circle, minimum size=0.36cm, inner sep=0pt, font=\tiny},
+}
+
+% \grid{x0}{y0}{prefix}{row1}{row2}{row3}: 3 x 9 table, rows top to bottom
+\newcommand{\grid}[6]{%
+  \foreach \row/\vals [count=\r from 0] in {1/{#4},2/{#5},3/{#6}} {
+    \foreach \v [count=\c from 0] in \vals {
+      \node[g] (#3\r\c) at ({#1+0.62*\c+0.31},{#2-0.5*\r}) {\v};
+    }
+  }
+}
+
+\begin{document}
+\begin{tikzpicture}
+
+% =====================================================================
+% Step 1: input window
+% =====================================================================
+\node[ttl] at (-1.6,1.25) {1.\ Input window around cell $i$};
+\grid{0}{0}{a}{1.0,1.0,1.0,1.0,1.0,0.95,0.35,0.30,0.30}{0,0,0,0,0.1,0.3,0.2,0,0}{2.8,2.8,2.8,2.8,2.7,2.4,0.6,0.3,0.3}
+\fill[cF, opacity=0.12] (a04.north west) rectangle (a24.south east);
+\draw[cF, very thick] (a04.north west) rectangle (a24.south east);
+\foreach \c/\t in {0/{-4},2/{-2},4/{i},6/{+2},8/{+4}} {\node[lab, above=0pt] at (a0\c.north) {$\t$};}
+\node[lab, anchor=east] at (a00.west) {$\rho$};
+\node[lab, anchor=east] at (a10.west) {$\rho u/300$};
+\node[lab, anchor=east] at (a20.west) {$E/9{\times}10^4$};
+\node[lab, align=left, anchor=north west] at (0,-1.3) {$3\times(4k{+}1) = 27$ numbers ($k=2$), scaled by $Q_S$\\a density jump sits between $i{+}1$ and $i{+}2$};
+
+% =====================================================================
+% Step 2: layer 1, one filter
+% =====================================================================
+\node[ttl] at (7.6,1.25) {2.\ Layer 1: a filter has one weight per input};
+\grid{8.4}{0}{w}{0,0,0,0,0,$-1$,$+1$,0,0}{0,0,0,0,0,0,0,0,0}{0,0,0,0,0,0,0,0,0}
+\foreach \c in {5,6} {\fill[cW, opacity=0.18] (w0\c.north west) rectangle (w0\c.south east);}
+\node[lab, anchor=south west, text=cW] at ($(w00.north west)+(0,0.25)$) {filter 1 (weights)};
+\node[lab, align=left, anchor=north west] at (8.4,-1.3)
+  {multiply each weight by the input in the same place,\\
+   add up, add a bias $b_1$ ($=0$ here):\\
+   $z_1 = (-1)(0.95) + (+1)(0.35) = -0.60$\\
+   activation: $h_1 = \mathrm{ELU}(z_1) = e^{-0.60}-1 = -0.45$\\[2pt]
+   = the density jump between $i{+}1$ and $i{+}2$};
+\draw[arr] (a18.east) -- (w10.west);
+
+% column of 15 numbers
+\node[box, fill=cN!8, align=center] (h1) at (16.4,-0.9)
+  {$h_1=-0.45$\\ $h_2=\;\;0.81$\\ $h_3=\;\;0.02$\\ $\vdots$\\ $h_{15}=\;\;1.30$};
+\node[lab, align=center, below=2pt] at (h1.south) {15 filters $\Rightarrow$ 15 numbers};
+\draw[arr] (w18.east) -- (h1.west |- w18);
+
+% =====================================================================
+% Step 3: hidden layers
+% =====================================================================
+\node[ttl] at (-1.6,-4.0) {3.\ Five more layers mix the 15 numbers};
+\begin{scope}[shift={(0.4,-7.0)}]
+  \foreach \L [count=\l from 0] in {1,2,3} {
+    \foreach \n in {0,...,5} {\node[neu] (n\l\n) at ({1.5*\l},{0.45*\n}) {};}
+  }
+  \foreach \l/\m in {0/1,1/2} {
+    \foreach \p in {0,...,5} {\foreach \q in {0,...,5} {\draw[cN!35] (n\l\p) -- (n\m\q);}}
+  }
+  \node[lab] at (0,-0.45) {$h$};
+  \node[lab] at (1.5,-0.45) {layer 2};
+  \node[lab] at (3.0,-0.45) {\dots\ layer 6};
+\end{scope}
+\node[lab, align=left, anchor=west] at (4.9,-5.9)
+  {each new number $=\mathrm{ELU}\big(\text{weighted sum of all 15 previous} + \text{bias}\big)$\\
+   repeated 5 times; this is where the filter answers are combined,\\
+   e.g.\ ``jump to the right'' + ``flow moving right'' $\Rightarrow$ ``send more right''};
+
+% =====================================================================
+% Step 4: final layer -> scores
+% =====================================================================
+\node[ttl] at (-1.6,-8.3) {4.\ Last layer: one score per hop};
+\node[lab, align=left, anchor=north west] at (-1.4,-8.7)
+  {$s_d = \sum_{m=1}^{15} v_{d,m}\, h_m + c_d$, \ $d=-2,\dots,2$\\(same weighted-sum rule, no activation)};
+\begin{scope}[shift={(0.4,-10.8)}]
+  \foreach \d/\s [count=\n from 0] in {-2/0.0,-1/0.7,0/2.6,1/1.9,2/0.2} {
+    \node[g, minimum width=0.9cm] (s\n) at ({1.0*\n},0) {$\s$};
+    \node[lab, below=1pt] at (s\n.south) {$d=\d$};
+  }
+  \node[lab, anchor=east] at ($(s0.west)+(-0.1,0)$) {score $s_d$};
+\end{scope}
+
+% =====================================================================
+% Step 5: softmax
+% =====================================================================
+\node[ttl] at (7.6,-8.3) {5.\ Softmax turns scores into fractions};
+\begin{scope}[shift={(9.4,-9.3)}]
+  \node[lab, anchor=east] at (-0.2,0) {score $s_d$};
+  \node[lab, anchor=east] at (-0.2,-0.6) {$e^{s_d}$ (always $>0$)};
+  \node[lab, anchor=east] at (-0.2,-1.2) {$\div$ total $24.4$};
+  \foreach \s/\e/\f [count=\n from 0] in {0.0/1.00/0.04,0.7/2.01/0.08,2.6/13.46/0.55,1.9/6.69/0.28,0.2/1.22/0.05} {
+    \node[g, minimum width=0.95cm] at ({1.05*\n+0.5},0) {$\s$};
+    \node[g, minimum width=0.95cm] at ({1.05*\n+0.5},-0.6) {$\e$};
+    \node[g, minimum width=0.95cm, fill=cT!20, font=\scriptsize\bfseries] (f\n) at ({1.05*\n+0.5},-1.2) {$\f$};
+  }
+  \node[lab, anchor=west] at (5.4,-0.6) {sum $=24.4$};
+  \foreach \v/\d [count=\n from 0] in {0.04/-2,0.08/-1,0.55/0,0.28/1,0.05/2} {
+    \fill[cT!75] ({1.05*\n+0.3},-3.6) rectangle ++(0.4,{2.6*\v});
+    \node[lab] at ({1.05*\n+0.5},-3.82) {$\d$};
+  }
+  \draw (0,-3.6) -- (5.3,-3.6);
+  \node[lab, anchor=west] at (5.4,-3.1) {$T_{i\to i+d}$};
+  \node[lab, anchor=west, align=left] at (5.4,-2.5) {all $\ge 0$,\\ sum $=1$};
+\end{scope}
+\draw[arr] (s4.east) -- ++(0.6,0) |- (7.0,-9.3);
+
+% =====================================================================
+% Where the weights come from
+% =====================================================================
+\node[box, draw=cW, align=left, anchor=north west, text width=17.4cm, font=\scriptsize] at (-1.6,-13.6)
+  {\textbf{Where the weights (filter 1, the layer weights, $v$, $c$) come from:} nobody sets them; training finds them.\\[2pt]
+   \textbf{Start:} last layer weights $v=0$ and only $c_0$ is large, so every cell outputs stay $=0.9$, each hop $=0.025$.\\
+   \textbf{Each training step:} run the scheme forward, compare with the exact solution, and for every weight compute
+   whether a small increase would lower or raise the error (backpropagation); nudge all of them a little the helpful way.\\
+   \textbf{After} $\sim$50\,000 steps the weights produce scores like the ones above for this kind of window.
+   The same weights are used for every cell: slide the window one cell to get the next cell's fractions.\\[2pt]
+   \textcolor{cN}{Numbers are illustrative ($k=2$), chosen so softmax gives exactly these fractions; they are not read from a trained model.
+   Your runs use $k=5$: 63 inputs, 11 scores.}};
+
+\end{tikzpicture}
+\end{document}

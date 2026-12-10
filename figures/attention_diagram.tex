@@ -1,0 +1,158 @@
+\documentclass[tikz,border=8pt]{standalone}
+\usepackage{amsmath,amssymb}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.pathreplacing,backgrounds}
+
+\definecolor{cT}{RGB}{214,96,39}
+\definecolor{cQ}{RGB}{214,96,39}
+\definecolor{cK}{RGB}{31,119,180}
+\definecolor{cP}{RGB}{26,133,131}
+\definecolor{cN}{RGB}{90,90,90}
+\definecolor{cH}{RGB}{120,80,160}
+
+\tikzset{
+  cell/.style={draw, minimum width=1cm, minimum height=0.8cm, inner sep=0pt},
+  g/.style={draw, minimum width=0.95cm, minimum height=0.5cm, inner sep=0pt, font=\scriptsize},
+  box/.style={draw, rounded corners=2pt, thick, align=center, inner sep=5pt, font=\small},
+  arr/.style={-{Stealth[length=2.4mm]}, thick},
+  ttl/.style={anchor=west, font=\bfseries},
+  lab/.style={font=\scriptsize},
+  vec/.style={draw, minimum width=0.42cm, minimum height=0.2cm, inner sep=0pt},
+}
+
+\newcommand{\cells}[4]{%
+  \foreach \c in {1,...,#3} {
+    \pgfmathtruncatemacro{\j}{\c-1}
+    \node[cell] (#4\j) at ({#1+\j+0.5},#2) {};
+  }
+}
+% small stacked vector at (x,y), 4 entries, colour #3, node name #4
+\newcommand{\svec}[4]{%
+  \foreach \r/\s in {0/35,1/65,2/20,3/50} {
+    \node[vec, fill=#3!\s] at (#1,{#2+0.2*\r}) {};
+  }
+  \coordinate (#4) at (#1,{#2+0.3});
+}
+
+\begin{document}
+\begin{tikzpicture}
+
+% =====================================================================
+% 1. embeddings, queries, keys
+% =====================================================================
+\node[ttl] at (-1.4,5.6) {1.\ Embed every cell, then make a query and keys};
+\cells{0}{0}{9}{c}
+\foreach \j/\r in {0/1,1/1,2/1,3/1,4/1,5/0.95,6/0.35,7/0.3,8/0.3} {
+  \fill[cK!25] ($(c\j.south west)+(0.08,0.04)$) rectangle ++(0.84,{0.68*\r});
+}
+\draw[very thick, cQ] (c4.south west) rectangle (c4.north east);
+\foreach \j/\t in {0/{i\!-\!4},2/{i\!-\!2},4/{i},6/{i\!+\!2},8/{i\!+\!4}} {\node[lab, below=1pt] at (c\j.south) {$\t$};}
+
+% encoder funnel for cell i
+\begin{scope}[on background layer]
+  \fill[cH!12] (c2.north west) -- (c6.north east) -- (4.75,1.1) -- (4.25,1.1) -- cycle;
+\end{scope}
+\node[lab, text=cH, align=left, anchor=east] at (-0.1,0.9) {shared encoder:\\$2k{+}1$ cells $\to h_j$};
+
+% embeddings for every cell
+\foreach \j in {0,...,8} {\svec{\j+0.5}{1.15}{cH}{h\j}}
+\node[lab, text=cH, anchor=east] at (-0.1,1.7) {$h_j$ (16 numbers)};
+
+% keys for destinations i-2..i+2, query for source i
+\foreach \j in {2,...,6} {
+  \svec{\j+0.5}{2.6}{cK}{k\j}
+  \draw[-{Stealth[length=1.6mm]}, cK!70] (\j+0.5,1.95) -- (\j+0.5,2.55);
+}
+\node[lab, text=cK, anchor=east] at (-0.1,2.9) {keys $k_j = W_k h_j$ (destinations)};
+\svec{4.5}{4.05}{cQ}{q4}
+\draw[-{Stealth[length=1.6mm]}, cQ!80, thick] (4.85,1.6) to[bend right=40] (4.85,4.1);
+\node[lab, text=cQ, anchor=east] at (-0.1,4.35) {query $q_i = W_q h_i$ (source $i$)};
+\foreach \j in {2,...,6} {\draw[cN!50, densely dotted] (4.5,4.0) -- (\j+0.5,3.45);}
+\node[lab, text=cN, anchor=west, align=left] at (5.1,4.35) {compare $q_i$ with each $k_j$,\\$|j-i|\le k$ $\to$ panel 2};
+
+% =====================================================================
+% 2. one row of attention
+% =====================================================================
+\node[ttl] at (10.4,5.6) {2.\ One attention row = where cell $i$ sends};
+\begin{scope}[shift={(13.6,4.6)}]
+  \node[lab, anchor=east] at (-0.6,0) {hop $d = j-i$};
+  \node[lab, anchor=east, text=cN] at (-0.6,-0.6) {$q_i\!\cdot\! k_{i+d}/\sqrt{8}$};
+  \node[lab, anchor=east] at (-0.6,-1.2) {$+\,b_d$ (learned per hop)};
+  \node[lab, anchor=east] at (-0.6,-1.8) {score $s_{i,i+d}$};
+  \node[lab, anchor=east, text=cT] at (-0.6,-2.4) {softmax: $T_{i\to i+d}$};
+  \foreach \d/\qk/\b/\s/\f [count=\n from 0] in
+      {-2/0.2/$-0.2$/0.0/0.04,-1/0.5/0.2/0.7/0.08,0/$-0.4$/3.0/2.6/0.55,1/1.3/0.6/1.9/0.28,2/0.4/$-0.2$/0.2/0.05} {
+    \node[lab] at ({1.0*\n},0) {$\d$};
+    \node[g] at ({1.0*\n},-0.6) {$\qk$};
+    \node[g] at ({1.0*\n},-1.2) {$\b$};
+    \node[g] at ({1.0*\n},-1.8) {$\s$};
+    \node[g, fill=cT!20, font=\scriptsize\bfseries] at ({1.0*\n},-2.4) {$\f$};
+  }
+  \node[lab, anchor=west, text=cT] at (4.6,-2.4) {$\ge0$, sum $=1$};
+  \node[lab, anchor=north west, text=cN] at (-2.6,-2.85) {optional flow prior: add $-\beta\,(d-u_i\Delta t/\Delta x)^2$ to each score};
+\end{scope}
+
+% banded attention matrix
+\begin{scope}[shift={(11.6,-0.4)}]
+  \foreach \r in {0,...,8} {\foreach \c in {0,...,8} {
+    \pgfmathtruncatemacro{\dd}{abs(\c-\r)}
+    \ifnum\dd<3 \fill[cT!10] ({0.3*\c},{-0.3*\r}) rectangle ++(0.3,0.3); \fi
+    \draw[black!20] ({0.3*\c},{-0.3*\r}) rectangle ++(0.3,0.3);
+  }}
+  \foreach \c/\v in {2/8,3/16,4/75,5/40,6/10} {\fill[cT!\v] ({0.3*\c},{-0.3*4}) rectangle ++(0.3,0.3);}
+  \draw[cT, thick] (0.6,-1.2) rectangle ++(1.5,0.3);
+  \node[lab, rotate=90] at (-0.35,-1.05) {source $i$ (query)};
+  \node[lab] at (1.35,0.55) {destination $j$ (key)};
+  \node[lab, align=left, anchor=west] at (3.0,-0.6) {band $|j-i|\le k$\\each row sums to 1\\(softmax per row)};
+  \node[lab, align=left, anchor=west, text=cT] at (3.0,-1.55) {row $i$ above};
+\end{scope}
+
+% =====================================================================
+% 3. scatter values
+% =====================================================================
+\node[ttl] at (-1.4,-3.4) {3.\ Values = the cells' own states, scattered along the rows};
+\cells{0}{-6.0}{5}{s}
+\draw[very thick, cQ] (s2.south west) rectangle (s2.north east);
+\foreach \j/\t in {0/{i\!-\!2},1/{i\!-\!1},2/{i},3/{i\!+\!1},4/{i\!+\!2}} {\node[lab] at (s\j) {$\t$};}
+\foreach \j/\f/\b in {0/0.04/-45,1/0.08/-60} {
+  \draw[-{Stealth[length=2mm]}, cT, line width={0.4pt+7pt*\f}] ($(s2.north)+(-0.35,0)$) to[bend left=\b] (s\j.north);
+}
+\foreach \j/\f/\b in {3/0.28/60,4/0.05/45} {
+  \draw[-{Stealth[length=2mm]}, cT, line width={0.4pt+7pt*\f}] ($(s2.north)+(0.35,0)$) to[bend left=\b] (s\j.north);
+}
+\draw[-{Stealth[length=2mm]}, cT, line width={0.4pt+7pt*0.55}]
+  ($(s2.north)+(-0.1,0)$) .. controls +(-0.35,1.3) and +(0.35,1.3) .. ($(s2.north)+(0.1,0)$);
+\node[lab, text=cT] at ($(s2.north)+(0,1.35)$) {stay: $0.55\,Q_i$};
+\node[lab, text=cT] at ($(s0.north)+(0,0.85)$) {$0.04\,Q_i$};
+\node[lab, text=cT] at ($(s3.north)+(0.2,0.5)$) {$0.28\,Q_i$};
+\draw[-{Stealth[length=2mm]}, cP, thick] (s2.south) to[bend right=40] node[below left=0pt, lab, text=cP, pos=0.4] {$P_{i,i+1}$} (s3.south);
+\draw[-{Stealth[length=2mm]}, cP, thick] (s2.south) to[bend right=40] node[below right=0pt, lab, text=cP, pos=0.85] {$P_{i,i+2}$} (s4.south);
+\node[lab, align=left, anchor=north west] at (0,-7.4)
+  {{\color{cT}value} $= Q_i = (\rho,\rho u,E)$, not learned: the parcel moves as a whole\\
+   {\color{cP}pressure}: $P_{i,i+d} = g(h_i,h_{i+d},e_d) - g(h_{i+d},h_i,e_{-d})$,\\
+   \phantom{pressure: }momentum and energy only, antisymmetric};
+
+\node[box, align=left, anchor=north west, draw=cN, font=\scriptsize, text width=5.6cm] at (6.0,-4.0)
+  {\textbf{Scatter, not gather.} Standard attention gathers:
+   $\mathrm{out}_i=\sum_j A_{ij}v_j$. Here sources scatter:
+   $Q_j \leftarrow \sum_i A_{ij}Q_i$ (i.e.\ $A^{\!\top}Q$).
+   Rows of $A$ sum to 1, so each cell hands out exactly what it has $\Rightarrow$ conservation.
+   Gathering would be backward semi-Lagrangian and would not conserve mass.};
+
+% =====================================================================
+% 4. update
+% =====================================================================
+\node[ttl] at (12.4,-3.4) {4.\ Update};
+\node[box, fill=yellow!10, anchor=north west] at (12.4,-4.0)
+  {$\displaystyle Q_j^{n+1} = \sum_{i}\, {\color{cT}T_{i\to j}}\, Q_i^{n}
+   + \frac{\Delta t}{\Delta x}\sum_{d=1}^{k}\big({\color{cP}P_{j-d,j}-P_{j,j+d}}\big)$};
+\node[lab, align=left, anchor=north west] at (12.4,-5.5)
+  {$\bullet$ conservative (exact, any weights)\\
+   $\bullet$ $\rho \ge 0$ by construction\\
+   $\bullet$ reach up to $k$ cells per step (CFL $>1$)\\
+   $\bullet$ uniform state stays uniform\\
+   $\bullet$ needs the trained (global) $\Delta t$\\[3pt]
+   \textcolor{cN}{$k=2$ shown; runs use $k=5$, $h$ size 16, $q,k$ size 8.}\\
+   \textcolor{cN}{Numbers illustrative, not from a trained model.}};
+
+\end{tikzpicture}
+\end{document}

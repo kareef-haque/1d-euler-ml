@@ -23,6 +23,14 @@ def n_sub(cfl):
     return max(1, int(np.ceil(float(cfl) / 0.5 - 1e-9)))
 
 
+def require_cfl05(model):
+    '''for scripts that run every model at per-sample dt, CFL 0.5'''
+    cfl, mode = model.extra.get('cfl', 0.5), model.extra.get('dt_mode', 'per_sample')
+    if cfl != 0.5 or mode != 'per_sample':
+        raise ValueError(f'model trained at cfl {cfl}, dt_mode {mode}; this script runs at cfl 0.5 per-sample dt '
+                         f'(use ablate_nfv / sod_plateaus / plot_sod_ablation)')
+
+
 def base_pred(d, device='cpu'):
     P = first_order(np.asarray(d['Q'], dtype=float), int(d['G']), d['dt'], float(d['dx']), float(d['gamma']),
                     n_sub(d.get('cfl', 0.5)))

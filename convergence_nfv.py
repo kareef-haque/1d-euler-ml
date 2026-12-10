@@ -13,7 +13,7 @@ import numpy as np
 from infrastructure.nfv_dataset import sample_specs, SPLITS
 from infrastructure.exact import ExactRiemannSolver
 from euler1d.neural.model import NFVModel
-from euler1d.neural import rollouts as ro, scaling
+from euler1d.neural import rollouts as ro, scaling, evaluate as ev
 
 NAMES = list(ro.SCHEMES) + ['NFV']
 QS = scaling.QS.reshape(1, 3, 1)
@@ -78,6 +78,7 @@ def main(argv=None):
     p.add_argument('--out', default='convergence.json')
     a = p.parse_args(argv)
     model, Ns, res = NFVModel.load(a.model), [int(x) for x in a.Ns.split(',')], {}
+    ev.require_cfl05(model)
     if 'riemann' in a.suites:
         res['riemann'] = riemann(model, Ns, a.n)
         show('Riemann problems (error at fixed physical time)', Ns, res['riemann'])

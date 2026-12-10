@@ -152,6 +152,7 @@ def main(argv=None):
     a = p.parse_args(argv)
     os.makedirs(a.out, exist_ok=True)
     model = NFVModel.load(a.model)
+    ev.require_cfl05(model)
     print(f'model a={model.a} b={model.b} act={model.act} params={model.num_params()} step={model.extra.get("step")}')
     suites, results = a.suites.split(','), {}
 

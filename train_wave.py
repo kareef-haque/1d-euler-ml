@@ -25,6 +25,7 @@ from euler1d.neural import recon as rc
 from euler1d.neural.wave_attn import WaveAttn
 from infrastructure.nfv_dataset import SPLITS, XF, from_states, make_set, save_set, load_set
 from lts_check import STRONG, bad
+from train_nfv import parse_schedule
 
 DX = 1e-3
 H = 12
@@ -172,7 +173,7 @@ def main(argv=None):
     opt = torch.optim.Adam(model.parameters())
     log = open(os.path.join(a.out, 'log.jsonl'), 'a')
     step, best, t0, n_skip = 0, -1.0, time.time(), 0
-    for steps, lr, nx, nt in [(int(s), float(l), int(x), int(t)) for s, l, x, t in (c.split(':') for c in a.schedule.split(','))]:
+    for steps, lr, nx, nt in parse_schedule(a.schedule):
         ds = [get(a, 'train', a.n_train, nx, nt, k) for k in kinds]
         Q = torch.cat([torch.as_tensor(d['Q']) for d in ds]).to(a.device)
         dt = torch.cat([torch.as_tensor(d['dt']) for d in ds]).to(a.device)

@@ -1,0 +1,150 @@
+\documentclass[tikz,border=8pt]{standalone}
+\usepackage{amsmath,amssymb}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.pathreplacing,fit,backgrounds}
+
+\definecolor{cT}{RGB}{214,96,39}
+\definecolor{cP}{RGB}{26,133,131}
+\definecolor{cN}{RGB}{90,90,90}
+\definecolor{cF}{RGB}{31,119,180}
+
+\tikzset{
+  cell/.style={draw, minimum width=1cm, minimum height=0.8cm, inner sep=0pt},
+  box/.style={draw, rounded corners=2pt, thick, align=center, inner sep=5pt, font=\small},
+  arr/.style={-{Stealth[length=2.4mm]}, thick},
+  ttl/.style={anchor=west, font=\bfseries},
+  lab/.style={font=\scriptsize},
+}
+
+% \cells{x0}{y}{n}{prefix}: n unit cells starting at x0, nodes prefix0..prefix(n-1)
+\newcommand{\cells}[4]{%
+  \foreach \c in {1,...,#3} {
+    \pgfmathtruncatemacro{\j}{\c-1}
+    \node[cell] (#4\j) at ({#1+\j+0.5},#2) {};
+  }
+}
+% transport arrow from point #1 to cell node #2 with fraction #3, bend #4
+\newcommand{\tarr}[4]{%
+  \draw[-{Stealth[length=2mm]}, cT, line width={0.4pt+7pt*#3}] #1 to[bend left=#4] (#2.north);
+}
+% stay loop on cell node #1 with fraction #2
+\newcommand{\stay}[2]{%
+  \draw[-{Stealth[length=2mm]}, cT, line width={0.4pt+7pt*#2}]
+    ($(#1.north)+(-0.1,0)$) .. controls +(-0.35,1.3) and +(0.35,1.3) .. ($(#1.north)+(0.1,0)$);
+}
+
+\begin{document}
+\begin{tikzpicture}
+
+% =====================================================================
+% 1. Eulerian input
+% =====================================================================
+\node[ttl] at (-0.2,2.1) {1.\ Eulerian input at $t^n$: cell averages on a fixed grid};
+\cells{0}{0}{9}{a}
+\foreach \j/\r in {0/1,1/1,2/1,3/1,4/1,5/0.95,6/0.35,7/0.3,8/0.3} {
+  \fill[cF!35] ($(a\j.south west)+(0.08,0.04)$) rectangle ++(0.84,{0.68*\r});
+}
+\draw[very thick, cF] (a4.south west) rectangle (a4.north east);
+\foreach \j/\t in {0/{i\!-\!4},2/{i\!-\!2},4/{i},6/{i\!+\!2},8/{i\!+\!4}} {
+  \node[lab, below=1pt] at (a\j.south) {$\t$};
+}
+\node[lab, anchor=west, text=cF] at (0,0.75) {$\rho,\ \rho u,\ E$ per cell (density shown)};
+\draw[decorate, decoration={brace, amplitude=5pt, mirror}, thick]
+  ($(a0.south west)+(0,-0.45)$) -- ($(a8.south east)+(0,-0.45)$)
+  node[midway, below=6pt, lab] {window seen by the CNN for source cell $i$: $4k+1$ cells};
+
+% =====================================================================
+% CNN outputs for cell i
+% =====================================================================
+\node[box, fill=cN!10] (cnn) at (11.6,0) {CNN\\[-1pt]\scriptsize same weights\\[-2pt]\scriptsize for every cell};
+\draw[arr] (a8.east) -- (cnn.west);
+
+\node[box] (sc) at (14.4,0.9) {$2k{+}1$ scores\\[-1pt]$s_{-k},\dots,s_k$};
+\node[box, draw=cT] (sm) at (14.4,-0.75) {softmax\\[-1pt]\scriptsize $T_{i\to i+d}=\dfrac{e^{s_d}}{\sum_{d'} e^{s_{d'}}}$};
+\draw[arr] (cnn.east) -- ++(0.3,0) |- (sc.west);
+\draw[arr] (sc) -- (sm);
+
+% bar chart of fractions
+\begin{scope}[shift={(16.6,-1.3)}]
+  \foreach \d/\v [count=\n from 0] in {-2/0.04,-1/0.08,0/0.55,1/0.28,2/0.05} {
+    \fill[cT!70] ({0.62*\n},0) rectangle ++(0.42,{2.6*\v});
+    \node[lab] at ({0.62*\n+0.21},-0.22) {$\d$};
+    \node[lab, text=cT] at ({0.62*\n+0.21},{2.6*\v+0.18}) {\v};
+  }
+  \draw (-0.1,0) -- (3.0,0);
+  \node[lab] at (1.45,-0.55) {hop $d$ \;($\sum_d T=1$, all $\ge 0$)};
+\end{scope}
+\draw[arr] (sm.east) -- (16.5,-0.75);
+
+\node[box, draw=cP] (pr) at (11.6,-2.1) {rates $P_{i,i+d}$, $d=1..k$\\[-1pt]\scriptsize momentum and energy only};
+\draw[arr] (cnn.south) -- (pr.north);
+
+% =====================================================================
+% 2. Send
+% =====================================================================
+\node[ttl] at (-0.2,-3.6) {2.\ Each cell sends its contents};
+\cells{0}{-6.2}{5}{s}
+\draw[very thick, cF] (s2.south west) rectangle (s2.north east);
+\foreach \j/\t in {0/{i\!-\!2},1/{i\!-\!1},2/{i},3/{i\!+\!1},4/{i\!+\!2}} {
+  \node[lab] at (s\j) {$\t$};
+}
+\tarr{($(s2.north)+(-0.35,0)$)}{s0}{0.04}{-45}
+\tarr{($(s2.north)+(-0.35,0)$)}{s1}{0.08}{-60}
+\tarr{($(s2.north)+(0.35,0)$)}{s3}{0.28}{60}
+\tarr{($(s2.north)+(0.35,0)$)}{s4}{0.05}{45}
+\stay{s2}{0.55}
+\node[lab, text=cT] at ($(s2.north)+(0,1.35)$) {stay: $0.55\,Q_i$};
+\node[lab, text=cT] at ($(s0.north)+(0,0.85)$) {$0.04\,Q_i$};
+\node[lab, text=cT] at ($(s1.north)+(-0.05,0.45)$) {$0.08\,Q_i$};
+\node[lab, text=cT] at ($(s3.north)+(0.2,0.5)$) {$0.28\,Q_i$};
+\node[lab, text=cT] at ($(s4.north)+(0.1,0.85)$) {$0.05\,Q_i$};
+\draw[-{Stealth[length=2mm]}, cP, thick] (s2.south) to[bend right=40] node[below left=0pt, lab, text=cP, pos=0.4] {$P_{i,i+1}$} (s3.south);
+\draw[-{Stealth[length=2mm]}, cP, thick] (s2.south) to[bend right=40] node[below right=0pt, lab, text=cP, pos=0.85] {$P_{i,i+2}$} (s4.south);
+\node[lab, align=left, anchor=north west] at (0,-7.7)
+  {{\color{cT}orange}: $T_{i\to i+d}\,Q_i$ moves $\rho$, $\rho u$, $E$ together (the parcel)\\
+   {\color{cP}teal}: pressure exchange, $\rho u$ and $E$ only, no mass;\\
+   \phantom{teal: }leftward rates belong to the cells on the left};
+
+% =====================================================================
+% 3. Receive
+% =====================================================================
+\node[ttl] at (8.6,-3.6) {3.\ Each cell receives from every cell within $k$};
+\cells{9}{-6.2}{5}{r}
+\draw[very thick, cF] (r2.south west) rectangle (r2.north east);
+\foreach \j/\t in {0/{j\!-\!2},1/{j\!-\!1},2/{j},3/{j\!+\!1},4/{j\!+\!2}} {
+  \node[lab] at (r\j) {$\t$};
+}
+\draw[-{Stealth[length=2mm]}, cT, thick] (r0.north) to[bend left=45] ($(r2.north)+(-0.35,0)$);
+\draw[-{Stealth[length=2mm]}, cT, thick] (r1.north) to[bend left=60] ($(r2.north)+(-0.35,0)$);
+\draw[-{Stealth[length=2mm]}, cT, thick] (r3.north) to[bend right=60] ($(r2.north)+(0.35,0)$);
+\draw[-{Stealth[length=2mm]}, cT, thick] (r4.north) to[bend right=45] ($(r2.north)+(0.35,0)$);
+\stay{r2}{0}
+\node[lab, text=cT] at ($(r2.north)+(0,1.45)$) {$T_{j-2\to j}\,Q_{j-2},\ \dots,\ T_{j\to j}\,Q_j,\ \dots,\ T_{j+2\to j}\,Q_{j+2}$};
+\draw[-{Stealth[length=2mm]}, cP, thick] (r0.south) to[bend right=35] (r2.south);
+\draw[-{Stealth[length=2mm]}, cP, thick] (r2.south) to[bend right=35] (r4.south);
+\node[lab, text=cP] at ($(r2.south)+(0,-0.75)$) {gains $P_{j-d,j}$, loses $P_{j,j+d}$};
+
+% =====================================================================
+% 4. Update
+% =====================================================================
+\node[ttl] at (-0.2,-9.6) {4.\ Update (conservative; $\rho\ge 0$ by construction)};
+\node[box, draw=black, fill=yellow!10, anchor=west] (upd) at (0,-10.7)
+  {$\displaystyle Q_j^{n+1} \;=\; \underbrace{\sum_{d=-k}^{k} T_{j-d\to j}\,Q_{j-d}^{n}}_{\text{\color{cT}parcels arriving (incl.\ stay)}}
+   \;+\; \frac{\Delta t}{\Delta x}\underbrace{\sum_{d=1}^{k}\big(P_{j-d,j}-P_{j,j+d}\big)}_{\text{\color{cP}pressure exchange}}$};
+\node[lab, align=left, anchor=north west, text width=11cm] at (0,-11.85)
+  {$\Delta t$ is the global step ($\Delta t/\Delta x = C/1500$), fixed at training.
+   In code the same update is computed as interface fluxes $F_{m+1/2}$ = everything crossing $m{+}\tfrac12$.};
+
+% =====================================================================
+% 5. Training loop
+% =====================================================================
+\node[ttl] at (12.1,-9.6) {5.\ Training};
+\node[box] (ro) at (14.2,-10.45) {roll out $n = 1,\dots,12$ steps\\[-1pt]\scriptsize (steps 2–4 repeated)};
+\node[box] (cmp) at (14.2,-11.8) {compare with exact\\[-1pt]\scriptsize cell averages $Q^{\text{ex}}(t^n)$};
+\node[box] (loss) at (14.2,-13.1) {loss $=\operatorname{mean}\big((Q-Q^{\text{ex}})/Q_S\big)^2$};
+\draw[arr] (ro) -- (cmp);
+\draw[arr] (cmp) -- (loss);
+\draw[arr, dashed, cN] (loss.east) -- ++(4.5,0) |- node[pos=0.25, right, lab, align=left, text=cN]
+  {backprop:\\adjust CNN\\weights} (cnn.east |- 0,1.6) -- (cnn.north);
+
+\end{tikzpicture}
+\end{document}

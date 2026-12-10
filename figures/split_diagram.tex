@@ -1,0 +1,73 @@
+\documentclass[tikz,border=10pt]{standalone}
+\usepackage{amsmath,amssymb}
+\usetikzlibrary{arrows.meta,calc}
+
+\definecolor{cA}{RGB}{214,96,39}
+\definecolor{cP}{RGB}{26,133,131}
+\definecolor{cD}{RGB}{120,80,160}
+
+\tikzset{
+  cell/.style={draw, minimum width=0.9cm, minimum height=0.7cm, inner sep=0pt},
+  ttl/.style={font=\bfseries, anchor=south},
+  lab/.style={font=\small},
+  arr/.style={-{Stealth[length=2.2mm]}, thick},
+}
+
+\begin{document}
+\begin{tikzpicture}
+
+% ---------------- 1. advection ----------------
+\begin{scope}[shift={(0,0)}]
+  \node[ttl, text=cA] at (2.25,1.9) {1.\ Advection};
+  \foreach \j in {0,...,4} {\node[cell] (a\j) at (0.45+0.9*\j,0) {};}
+  \node[lab] at (a1) {$i$};
+  \draw[cA, dashed, fill=cA!12] ($(a1.north west)+(0,0.12)$) rectangle ++(0.9,0.32);
+  \fill[cA!60] ($(a1.north west)+(0.9*1.4,0.12)$) rectangle ++(0.9,0.32);
+  \draw[cA, arr] ($(a1.north)+(0,0.5)$) to[bend left=30] node[above, lab] {$\delta_i = 1.4$ cells} ($(a1.north)+(0.9*1.4,0.5)$);
+  \node[lab, text=cA] at (a2) {$0.6$};
+  \node[lab, text=cA] at (a3) {$0.4$};
+  \node[lab, align=center] at (2.25,-1.45)
+    {shift the parcel by $\delta_i = \bar u_i\,\Delta t/\Delta x$\\[2pt]
+     $\bar u_i = \sum_j a_{ij}\,u_j$ \ (attention, $\sum a = 1$)\\[2pt]
+     overlap $\Rightarrow$ fractions $T_{i\to j}$};
+\end{scope}
+
+% ---------------- 2. pressure ----------------
+\begin{scope}[shift={(6.2,0)}]
+  \node[ttl, text=cP] at (2.25,1.9) {2.\ Pressure};
+  \foreach \j in {0,...,4} {\node[cell] (p\j) at (0.45+0.9*\j,0) {\scriptsize $p_{\j}$};}
+  \draw[cP, very thick, dashed] (2.7,-0.5) -- (2.7,0.75);
+  \foreach \j/\w in {0/0.5,1/1.1,2/1.7,3/1.7,4/1.1} {
+    \draw[cP, arr, line width=\w pt] (p\j.north) to[bend left=12] (2.7,1.05);
+  }
+  \node[lab, text=cP] at (2.7,1.25) {$\bar p$ at the interface};
+  \node[lab, align=center] at (2.25,-1.45)
+    {interface flux $(0,\ \bar p,\ \overline{pu})$\\[2pt]
+     $\bar p = \sum_j \omega_{j}\,p_j$ \ (attention, $\sum \omega = 1$)\\[2pt]
+     a weighted average of real pressures};
+\end{scope}
+
+% ---------------- 3. dissipation ----------------
+\begin{scope}[shift={(12.4,0)}]
+  \node[ttl, text=cD] at (1.35,1.9) {3.\ Dissipation};
+  \node[cell, minimum width=1.3cm, fill=cD!15] (d0) at (0.7,0) {$Q_m$};
+  \node[cell, minimum width=1.3cm, fill=cD!35] (d1) at (2.0,0) {$Q_{m+1}$};
+  \draw[cD, very thick, dashed] (1.35,-0.5) -- (1.35,0.75);
+  \draw[cD, arr] (2.2,0.5) to[bend right=40] (0.5,0.5);
+  \node[lab, text=cD] at (1.35,1.25) {smooth out jumps};
+  \node[lab, align=center] at (1.35,-1.45)
+    {$-\nu_m\,(Q_{m+1}-Q_m)$\\[2pt]
+     $0 \le \nu_m \le \nu_{\max}$ (learned)\\[2pt]
+     damps cell-to-cell wiggles};
+\end{scope}
+
+% ---------------- sum ----------------
+\draw[thick, rounded corners=3pt, fill=yellow!10] (1.0,-2.75) rectangle (14.9,-4.05);
+\node[font=\small] at (7.95,-3.15)
+  {\textbf{Uniform flow} (all weights irrelevant):};
+\node at (7.95,-3.65)
+  {${\color{cA}u\,(\rho,\ \rho u,\ E)} \;+\; {\color{cP}(0,\ p,\ pu)} \;+\; {\color{cD}0}
+   \;=\; f(Q)$ \quad exactly $\Rightarrow$ consistent, RH residual $=0$};
+
+\end{tikzpicture}
+\end{document}

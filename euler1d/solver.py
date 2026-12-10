@@ -58,6 +58,10 @@ def EulerSolver(config: EulerConfig,
             raise ValueError(f'NFV needs N_ghost >= {g}')
         if abs(nfv.gamma - gamma) > 1e-12:
             raise ValueError('gamma differs from the one the model was trained with')
+        m = nfv.model
+        # transport / attn / split move fixed amounts per step, so dt/dx must be the trained r0
+        if getattr(m, 'mode', 'free') != 'free' and abs(dt / dx - m.r0) > 1e-9 * m.r0:
+            raise ValueError(f'this model needs dt = {m.r0 * dx:.6g} (trained dt/dx), got {dt:.6g}')
 
         def calc_Flux(Q):
             Q_num = apply_BC(Q=Q, BC=BC, ghost_N=N_ghost)
@@ -71,7 +75,7 @@ def EulerSolver(config: EulerConfig,
 
         def calc_Flux(Q):
             Q_num = apply_BC(Q=Q, BC=BC, ghost_N=N_ghost)
-            Q_L, Q_R = R_scheme(Q_num, dx=dx)
+            Q_L, Q_R = R_scheme(Q_num[:, N_ghost - 3:Q_num.shape[1] - N_ghost + 3], dx=dx)  # schemes use 3 ghosts
             return F_scheme(Q_L, Q_R, dx=dx, gamma=gamma)
 
     def rhs(Q):

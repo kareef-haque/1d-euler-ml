@@ -1,0 +1,133 @@
+\documentclass[tikz,border=8pt]{standalone}
+\usepackage{amsmath,amssymb}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.pathreplacing}
+
+\definecolor{cW}{RGB}{31,119,180}
+\definecolor{cA}{RGB}{214,39,40}
+\definecolor{cP}{RGB}{26,133,131}
+\definecolor{cH}{RGB}{90,90,90}
+
+\tikzset{
+  box/.style={draw, rounded corners=2pt, thick, align=left, inner sep=5pt, font=\scriptsize},
+  arr/.style={-{Stealth[length=2.2mm]}, thick},
+  ttl/.style={anchor=west, font=\bfseries},
+  lab/.style={font=\scriptsize},
+  shock/.style={cW, very thick},
+  cont/.style={cW, thick, dotted},
+  fan/.style={cW, thick, dashed},
+}
+
+\begin{document}
+\begin{tikzpicture}
+
+% =====================================================================
+% 1. one step in space-time (dx = 1, dt = 4 units, CFL ~ 3)
+% =====================================================================
+\node[ttl] at (-1.2,5.6) {1.\ One step in space and time (CFL $\approx 3$): waves are the tokens};
+
+% cell rows at t^n and t^{n+1}
+\foreach \y/\l in {0/{Q^n_i},4/{Q^{n+1}_i}} {
+  \fill[cH!8] (0,{\y-0.45}) rectangle (12,\y);
+  \foreach \x in {0,...,12} {\draw (\x,{\y-0.45}) -- (\x,\y);}
+  \draw (0,{\y-0.45}) rectangle (12,\y);
+  \node[lab, anchor=west] at (12.15,{\y-0.22}) {$\l$};
+}
+\draw[arr] (-0.5,-0.45) -- (-0.5,4.4) node[above, lab] {$t$};
+\draw[arr] (-0.5,-0.45) -- (12.8,-0.45) node[right, lab] {$x$};
+\draw[{Stealth[length=1.6mm]}-{Stealth[length=1.6mm]}] (13.9,0) -- (13.9,3.55) node[midway, right, lab] {$\Delta t$};
+\draw[{Stealth[length=1.6mm]}-{Stealth[length=1.6mm]}] (10,-0.75) -- (11,-0.75) node[midway, below, lab] {$\Delta x$};
+
+% interfaces
+\fill (4,0) circle (1.6pt); \node[lab] at (4,-0.75) {interface $m$};
+\fill (8,0) circle (1.6pt); \node[lab] at (8,-0.75) {interface $m{+}4$};
+
+% fan at m: shifts -1.5, 1.0, 3.2 cells
+\draw[fan]   (4,0) -- (2.5,3.55) node[pos=0.88, left, lab] {$\lambda_1$};
+\draw[cont]  (4,0) -- (5.0,3.55) node[pos=0.88, right, lab] {$\lambda_2$};
+\draw[shock] (4,0) -- (7.2,3.55) node[pos=0.88, right, lab] {$\lambda_3$};
+% fan at m+4: shifts -2.4, 0.6, 2.0
+\draw[shock] (8,0) -- (5.6,3.55) node[pos=0.88, left, lab] {$\lambda_1$};
+\draw[cont]  (8,0) -- (8.6,3.55) node[pos=0.88, right, lab] {$\lambda_2$};
+\draw[fan]   (8,0) -- (10.0,3.55) node[pos=0.88, right, lab] {$\lambda_3$};
+
+% crossing of the 3-shock (m) and 1-shock (m+4) at s = 0.714
+\draw[cA, very thick] (6.286,2.535) circle (0.2);
+\draw[cA, thin] (6.47,2.45) -- (9.15,1.85);
+\node[lab, text=cA, anchor=west, align=left] at (9.15,1.85) {meet at $0.71\,\Delta t$: each gets $d$\\speed $\times e^{d}$, strength $\times e^{-d}$};
+\draw[cA, thick, -{Stealth[length=2mm]}] (5.35,1.5) .. controls (6.17,1.0) .. (6.99,1.5);
+\node[lab, text=cA, align=center] at (6.17,0.75) {query $\to$ key};
+
+% swept region of the 3-shock at t^{n+1}
+\draw[decorate, decoration={brace, amplitude=4pt}, cW, thick] (4,4.1) -- (7.2,4.1)
+  node[midway, above=4pt, lab, align=center] {swept by $\lambda_3\Delta t \approx 3.2\,\Delta x$:\\each cell gets $-$(covered fraction)$\,\times\,W_3$};
+
+% legend
+\begin{scope}[shift={(0.2,-1.55)}]
+  \draw[shock] (0,0) -- (0.6,0); \node[lab, anchor=west] at (0.7,0) {shock};
+  \draw[cont] (2.0,0) -- (2.6,0); \node[lab, anchor=west] at (2.7,0) {contact};
+  \draw[fan] (4.2,0) -- (4.8,0); \node[lab, anchor=west] at (4.9,0) {rarefaction / sound wave};
+  \node[lab, anchor=west, text=cH] at (8.4,0) {every interface emits a fan; two shown};
+\end{scope}
+
+% =====================================================================
+% 2. inputs / outputs
+% =====================================================================
+\node[ttl] at (15.2,5.6) {2.\ Inputs and outputs};
+\node[box, draw=cH, anchor=north west, text width=7.6cm] at (15.2,5.2)
+  {\textbf{Input:} cell means $Q_i^n=(\rho,\rho u,E)$, $\Delta t/\Delta x$ per sample, exact ghost cells.\\[3pt]
+   \textbf{Network sees} 11 dimensionless features per wave ($a$, $b$: states either side of it;
+   $L$, $R$: the two cells; $c$ = larger sound speed of $L, R$, $\bar u = \tfrac12(u_L{+}u_R)$):
+   $\log\frac{\rho_b}{\rho_a}$, $\log\frac{p_b}{p_a}$, $\frac{u_b-u_a}{c}$, \ $\frac{S-\bar u}{c}$, \ $\nu = S\frac{\Delta t}{\Delta x}$,
+   \ the same 3 jumps from $L$ to $R$, \ family one-hot. Clamped to $\pm20$.\\[3pt]
+   \textbf{Network outputs} one number per wave, $d = 0.5\tanh(\cdot)\in[-0.5,0.5]$, zero-initialised:\\
+   \quad speed $S\to S\,e^{d}$, \ strength $W\to W\,e^{-d}$, \ so $S\,W$ (the flux it carries) is unchanged.\\[3pt]
+   \textbf{Scheme output:} $Q_i^{n+1}$.};
+
+% =====================================================================
+% 3. queries, keys, values
+% =====================================================================
+\node[ttl] at (15.2,-0.1) {3.\ Queries, keys, values};
+\node[box, draw=cA, anchor=north west] at (15.2,-0.5)
+  {\renewcommand{\arraystretch}{1.25}%
+   \begin{tabular}{@{}l l l@{}}
+   token & one wave $w$ (interface $m$, family $k$) & jump $W_w$ moving $\nu_w$ cells\\
+   embedding & $e_w$ = MLP(11 features), width 32 & \\
+   query $q_w$ & $W_q e_w$ ($d_k=16$), wave being moved & ``what could hit me?''\\
+   key $k_v$ & $W_k e_v$: itself + waves within $R=2\lceil C\rceil{+}1$ interfaces & ``what am I as a partner?''\\
+   value $v_v$ & $W_v e_v$ & partner's contribution\\
+   bias & $b_{kk'} - \beta\,\mathrm{relu}(\tau-1)^2$, \ $\tau=o/(\nu_w-\nu_v)$ & $\tau\le0$ (never meet): masked\\
+   output & head on $[\,e_w,\ \sum_v \mathrm{softmax}\cdot v_v\,]$ & $d_w$ (last layer $=0$ at init)
+   \end{tabular}};
+
+% =====================================================================
+% 4. pipeline
+% =====================================================================
+\node[ttl] at (-1.2,-3.6) {4.\ How one step runs};
+\begin{scope}[node distance=0.3cm]
+\node[box, draw=cW, anchor=north west, text width=2.55cm] (s1) at (-1.0,-4.0)
+  {\textbf{1 Riemann solve}\\HLLC + Einfeldt speeds: 3 waves $(S,W)$ per interface; $\sum W=\Delta Q$, $\sum SW=\Delta f$};
+\node[box, draw=cP, right=of s1, text width=2.75cm] (s2) {\textbf{2 Classical step}\\deposit with $d=0$; a sample with $\rho$ or $p\le0$ is redone in substeps at $|\nu|\le0.5$ (HLLC-1)};
+\node[box, draw=cH, right=of s2, text width=1.9cm] (s3) {\textbf{3 Embed}\\MLP on the 11 features $\to e_w$};
+\node[box, draw=cA, right=of s3, text width=2.5cm] (s4) {\textbf{4 Attention}\\between waves; crossing-time bias masks pairs that do not meet};
+\node[box, draw=cA, right=of s4, text width=2.1cm] (s5) {\textbf{5 Rescale}\\$\nu\to\nu e^{d}$,\\$W\to We^{-d}$};
+\node[box, draw=cW, right=of s5, text width=2.7cm] (s6) {\textbf{6 Deposit in space}\\wave sweeps $\nu$ cells; each crossed cell changes by $\mp$(covered fraction)$\times W$};
+\node[box, draw=cP, right=of s6, text width=3.0cm] (s7) {\textbf{7 Trust region}\\cells must keep $\rho,p>0.1\times$ and $p/\rho<10\times$ step 2's; else interfaces reaching them use $d=0$};
+\node[box, draw=cH, right=of s7, text width=1.9cm] (s8) {\textbf{8 Advance}\\$Q^{n+1}$ is the next input};
+\foreach \a/\b in {s1/s2,s2/s3,s3/s4,s4/s5,s5/s6,s6/s7,s7/s8} {\draw[arr] (\a) -- (\b);}
+\draw[arr, cH] (s8.south) -- ++(0,-0.45) -| node[pos=0.25, below, lab] {next step: rollouts of 4 / 8 / 16 steps, MSE scaled per sample vs the exact solution} (s1.south);
+\end{scope}
+
+% =====================================================================
+% 5. guarantees
+% =====================================================================
+\node[box, draw=cH, anchor=north west, text width=24.3cm] at (-1.0,-7.0)
+  {\textbf{By construction:} conservative for any $d$ (each wave keeps $S\,W$, and $\sum_k S_kW_k=\Delta f$ telescopes);
+   untrained model $=$ classical large-time-step scheme, which equals HLLC-1 at CFL $\le1$; uniform flow kept to round-off ($3\times10^{-16}$);
+   cell means stay positive (steps 2 and 7).\quad
+   \textbf{Not guaranteed:} the entropy condition; positivity of the large-time-step scheme itself (it failed on one near-vacuum
+   training problem at CFL 4, hence step 2). The network can only move where a wave's jump lands, within $e^{\pm0.5}$ of the classical
+   speed, never the flux it carries.\quad
+   \textcolor{cH}{Geometry illustrative: shifts $-1.5,\,1.0,\,3.2$ and $-2.4,\,0.6,\,2.0$ cells.}};
+
+\end{tikzpicture}
+\end{document}

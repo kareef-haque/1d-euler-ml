@@ -16,6 +16,7 @@ import torch
 from euler1d.dg import data as dd
 from euler1d.dg.flux import DissFlux
 from euler1d.neural import scaling
+from train_nfv import parse_schedule
 
 SCHEDULE = '3000:1e-3:20:10,3000:5e-4:50:25,3000:2e-4:100:50'
 
@@ -46,10 +47,6 @@ def parse(argv=None):
     return a
 
 
-def stages(s):
-    return [(int(a), float(b), int(c), int(d)) for a, b, c, d in (x.split(':') for x in s.split(','))]
-
-
 def to(td, dev):
     return {k: (v.to(dev) if torch.is_tensor(v) else v) for k, v in td.items()}
 
@@ -64,7 +61,7 @@ def attempt(a, dev, out, k, etd, base):
     qs = torch.as_tensor(scaling.QS, dtype=torch.float64, device=dev).view(1, 1, 3, 1, 1)
     log = open(os.path.join(out, 'log.jsonl'), 'a')
     step, best, t0 = 0, float('inf'), time.time()
-    for si, (steps, lr, nx, nt) in enumerate(stages(a.schedule)):
+    for si, (steps, lr, nx, nt) in enumerate(parse_schedule(a.schedule)):
         td = to(dd.tensors(dd.get_set(a.data_dir, 'train', a.n_train, nx, nt, a.dx, a.p, a.data_seed)), dev)
         opt = torch.optim.Adam(m.parameters(), lr=lr)
         for it in range(steps):
