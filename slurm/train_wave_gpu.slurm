@@ -1,6 +1,7 @@
 #!/bin/bash
 # Wave-token models on one GPU on Rivanna: train, then lts_check. Submit from the repo root:
-#     sbatch slurm/train_wave_gpu.slurm                                       # wave attention, einfeldt, CFL 4, seeds 0 1 2
+#     sbatch slurm/train_wave_gpu.slurm      # default: stage 6 (exact core + superbee bands + wave attention), CFL 4, seeds 0 1 2
+#     sbatch --export=ALL,ARCH=wave slurm/train_wave_gpu.slurm               # v1: wave attention on HLLC / einfeldt waves
 #     sbatch --export=ALL,ARCH=recon slurm/train_wave_gpu.slurm               # learned sub-cell slopes (euler1d/neural/recon.py)
 #     sbatch --export=ALL,ARCH=recon_waves slurm/train_wave_gpu.slurm         # slopes + wave attention on the half-cell waves
 #     sbatch -t 0-08:00:00 --export=ALL,ARCH=wave2 slurm/train_wave_gpu.slurm   # stage 6: wave attention on the exact core
@@ -33,13 +34,16 @@
 #SBATCH --gres=gpu:1                     # any GPU; gpu:a100:1 for an A100 (float64 is slow on consumer GPUs)
 #SBATCH -c 8
 #SBATCH --mem=32G
-#SBATCH -t 0-05:00:00                    # measured 2026-12-03, RTX A6000: ~1.05 h per seed with the default schedule
-#                                        #   (0.34 / 0.67 / 1.64 s per step in stages 1-3) + ~1 min lts_check; 3 seeds + margin
+#SBATCH -t 0-08:00:00                    # v1 (ARCH=wave), RTX A6000: ~1.05 h per seed (0.34 / 0.67 / 1.64 s per step in
+#                                        #   stages 1-3) + ~1 min lts_check; wave2 ~1.4-1.5x that per step (laptop CPU)
 #SBATCH -J wave
 #SBATCH -o wave-%j.out
 #SBATCH -e wave-%j.err
 
-ARCH=${ARCH:-wave}
+# Defaults (edit here when submitting the file without --export): stage 6, wave attention on the exact core with
+# classical superbee bands underneath. ARCH=wave is the v1 baseline; BANDS= (empty) gives the first-order exact core.
+ARCH=${ARCH:-wave2}
+BANDS=${BANDS-superbee}
 [ "$ARCH" = wave2 ] && ARMS=${ARMS:-exact}
 ARMS=${ARMS:-einfeldt}
 SEEDS=${SEEDS:-"0 1 2"}
